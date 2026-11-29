@@ -471,12 +471,13 @@ func (s *menuSession) caddyMenu() {
 			{"Domains", "domains routed to Caddy/XHTTP inbounds"},
 			{"View generated Caddyfile", "preview without changing the server"},
 			{"Apply configuration", "validate and reload Caddy"},
+			{"Share existing Caddy", "add the emx import to a Caddyfile serving other sites; needs root"},
 			{"Install Caddy", "official Debian/Ubuntu package; needs root"},
 			{"Enable Caddy", "enable and start the system service; needs root"},
 			{"Disable Caddy", "stop and disable the system service; needs root"},
 			{"← Back", ""},
 		})
-		if !ok || i == 7 {
+		if !ok || i == 8 {
 			return
 		}
 		var action *cobra.Command
@@ -490,10 +491,12 @@ func (s *menuSession) caddyMenu() {
 		case 3:
 			action = caddyApplyCmd()
 		case 4:
-			action = caddyInstallCmd()
+			action = caddyAttachCmd()
 		case 5:
-			action = caddyEnableCmd()
+			action = caddyInstallCmd()
 		case 6:
+			action = caddyEnableCmd()
+		case 7:
 			action = caddyDisableCmd()
 		}
 		if action != nil {
