@@ -157,6 +157,10 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 	rules = append([]any{map[string]any{
 		"type": "field", "inboundTag": []any{ApiTag}, "outboundTag": ApiTag,
 	}}, rules...)
+	if ib, rs := checkInbound(ents); ib != nil {
+		inboundsJSON = append(inboundsJSON, ib)
+		rules = append(rules, rs...)
+	}
 	services := []any{"HandlerService", "RoutingService", "StatsService", "ObservatoryService"}
 	cfg["stats"] = map[string]any{}
 	cfg["metrics"] = map[string]any{"tag": MetricsTag, "listen": "127.0.0.1:" + strconv.Itoa(MetricsPort)}

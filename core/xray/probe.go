@@ -372,8 +372,14 @@ func stripDialerProxy(outbound map[string]any) {
 // probeThrough fetches the probe URL through the socks proxy on port and returns
 // the round-trip in milliseconds.
 func probeThrough(ctx context.Context, port int, opts ProbeOptions) (int, error) {
+	return ProbeSocks(ctx, port, nil, opts)
+}
+
+// ProbeSocks measures one request through the loopback socks proxy on port,
+// logging in as auth when set. Only opts' URL, Timeout and MinBytes apply.
+func ProbeSocks(ctx context.Context, port int, auth *proxy.Auth, opts ProbeOptions) (int, error) {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	dialer, err := proxy.SOCKS5("tcp", addr, nil, proxy.Direct)
+	dialer, err := proxy.SOCKS5("tcp", addr, auth, proxy.Direct)
 	if err != nil {
 		return 0, err
 	}
@@ -381,9 +387,18 @@ func probeThrough(ctx context.Context, port int, opts ProbeOptions) (int, error)
 	if !ok {
 		return 0, fmt.Errorf("socks dialer lacks context support")
 	}
+	return probeWith(ctx, ctxDialer.DialContext, opts)
+}
+
+// ProbeDirect measures one request straight from this box.
+func ProbeDirect(ctx context.Context, opts ProbeOptions) (int, error) {
+	return probeWith(ctx, (&net.Dialer{}).DialContext, opts)
+}
+
+func probeWith(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error), opts ProbeOptions) (int, error) {
 	client := &http.Client{
 		Transport: &http.Transport{
-			DialContext:         ctxDialer.DialContext,
+			DialContext:         dial,
 			DisableKeepAlives:   true,
 			TLSHandshakeTimeout: opts.timeout(),
 		},

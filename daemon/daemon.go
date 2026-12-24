@@ -88,6 +88,7 @@ func Run(ctx context.Context) error {
 	// 11932) so config generation + every `xray api` call agree on a free port.
 	xray.ApiPort = pickLoopbackPort(logger, "api", xray.DefaultApiPort)
 	xray.MetricsPort = pickLoopbackPort(logger, "metrics", xray.DefaultMetricsPort, xray.ApiPort)
+	xray.CheckPort = pickLoopbackPort(logger, "check", xray.DefaultCheckPort, xray.ApiPort, xray.MetricsPort)
 
 	// Fresh socket: a stale file from a crash would make Listen fail.
 	_ = os.Remove(p.Socket())
@@ -135,6 +136,7 @@ func Run(ctx context.Context) error {
 	// Leave pool nodes that stay dead out of their pools (applied live).
 	sup.StartNodeHealth(ctx)
 	sup.StartChainProbe(ctx)
+	sup.StartPathCheck(ctx)
 	// Keep xray's logs from filling the disk (rolls past the configured cap).
 	NewLogRotator(store, p, logger).Start(ctx)
 

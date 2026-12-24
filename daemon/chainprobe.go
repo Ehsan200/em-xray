@@ -50,6 +50,8 @@ const (
 	chainProbeTick     = time.Minute      // how often the prober looks for due pairs
 	chainProbeEvery    = 10 * time.Minute // a pair is re-probed this long after its last probe
 	chainVerdictTTL    = 30 * time.Minute // older verdicts count as unknown
+	chainRetestEvery   = 30 * time.Second // a proven pair that just failed is re-probed on the next tick
+	chainBlip          = 0.85             // pass-rate factor for a failure its retest didn't confirm
 	chainProbeStart    = 30 * time.Second
 	chainProbeMax      = 120 // pairs per round, bounding one round's run time
 	chainWindow        = 4   // per master, candidates covered beyond those known to fail it
@@ -69,6 +71,7 @@ type chainScore struct {
 	rttMs   float64 // EWMA latency of passing rounds
 	hasRTT  bool
 	at      time.Time // last probed
+	pending bool      // proven, but its last probe failed; not counted until retested
 	lastErr string
 }
 
@@ -101,7 +104,10 @@ func (c *chainScores) reset() {
 	c.m = map[string]map[string]*chainScore{}
 }
 
-// record folds one probe of master through member key into its score.
+// record folds one probe of master through member key into its score. A lone
+// failure of a pair that carried until now only asks for a quick retest (due):
+// on a lossy path single stalls are common, and moving a master for each one
+// had picks changing every couple of minutes. A second failure counts both.
 func (c *chainScores) record(master, key string, passed, attempts, ms int, err error, at time.Time) {
 	if c == nil || attempts <= 0 {
 		return
@@ -118,7 +124,17 @@ func (c *chainScores) record(master, key string, passed, attempts, ms int, err e
 	if sc == nil {
 		sc = &chainScore{ok: ratio}
 		byKey[key] = sc
+	} else if passed == 0 && sc.hasRTT && sc.ok >= chainGoodRatio && !sc.pending {
+		sc.pending = true
 	} else {
+		if sc.pending {
+			if passed == 0 {
+				sc.ok -= chainScoreAlpha * sc.ok
+			} else {
+				sc.ok *= chainBlip
+			}
+			sc.pending = false
+		}
 		sc.ok += chainScoreAlpha * (ratio - sc.ok)
 	}
 	if passed > 0 {
@@ -166,7 +182,13 @@ func (c *chainScores) due(master, key string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	sc := c.m[master][key]
-	return sc == nil || now.Sub(sc.at) >= chainProbeEvery
+	if sc == nil {
+		return true
+	}
+	if sc.pending {
+		return now.Sub(sc.at) >= chainRetestEvery
+	}
+	return now.Sub(sc.at) >= chainProbeEvery
 }
 
 // lastProbed is when master through key was last probed (zero = never).
@@ -436,7 +458,9 @@ func (s *Supervisor) ProbeChains(ctx context.Context) {
 	}
 	masters := map[string]string{}
 	for _, e := range entries {
-		if e.Enabled && e.IsMaster() {
+		// Not a WireGuard master: a second session on its key would cut
+		// off the live one. It follows the pool's own pick.
+		if e.Enabled && e.IsMaster() && !xray.IsWireGuard(e.Outbound) {
 			if ob, err := xray.MasterProbeOutbound(e); err == nil {
 				masters[e.Name] = ob
 			}

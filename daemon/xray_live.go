@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"sort"
 	"time"
+
+	"github.com/ehsan200/em-xray/core/xray"
 )
 
 // Live config application.
@@ -64,10 +66,11 @@ func parseLiveConfig(raw []byte) (liveConfig, error) {
 		return liveConfig{}, fmt.Errorf("inbounds: %w", err)
 	}
 	for tag, obj := range lc.inbounds {
-		// A slot inbound's clients are this config's own dialer hops: one
-		// dropped (its master removed or renamed) revokes nothing anyone
-		// outside holds, so it needs no restart.
-		if slotInTagRe.MatchString(tag) {
+		// A slot inbound's clients are this config's own dialer hops, and the
+		// check inbound's the daemon's own: one dropped (its entry removed or
+		// renamed) revokes nothing anyone outside holds, so it needs no
+		// restart.
+		if tag == xray.CheckTag || slotInTagRe.MatchString(tag) {
 			continue
 		}
 		lc.creds[tag] = inboundCredentials(obj)

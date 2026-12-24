@@ -71,6 +71,13 @@ type Supervisor struct {
 	// (tests; negative = read no body).
 	chainURL      string
 	chainMinBytes int64
+	// path counts rounds the live data path was stuck (pathcheck.go);
+	// pathTimeout overrides its per-request timeout (tests).
+	path        pathState
+	exits       map[string]*exitState // by entry name (exitcheck.go)
+	pathTimeout time.Duration
+	// exitDirectURL overrides the exit check's direct request (tests).
+	exitDirectURL string
 	// netFP fingerprints this box's addresses, to notice a network change.
 	netMu sync.Mutex
 	netFP string

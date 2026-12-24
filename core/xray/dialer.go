@@ -342,6 +342,21 @@ func DialerUUID(master string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }
 
+// SlotDialerOutbound is an outbound that enters slot idx of the running xray
+// as master, the way master's own dialer hop does. Another process uses it to
+// test the live path.
+func SlotDialerOutbound(idx int, master string) string {
+	b, _ := json.Marshal(map[string]any{
+		"protocol": "vless",
+		"settings": map[string]any{"vnext": []any{
+			map[string]any{"address": "127.0.0.1", "port": SlotPort(idx), "users": []any{
+				map[string]any{"id": DialerUUID(master), "encryption": "none"},
+			}},
+		}},
+	})
+	return string(b)
+}
+
 // DialerSourceAddr is the loopback address a master's dialer hop connects
 // from (GenOptions.DialerSource). Every connection the master makes into its
 // slot carries it, so when the master's dialer changes the daemon can close

@@ -40,11 +40,14 @@ func needRealXray(t *testing.T) {
 // ports for the duration of the test.
 func useFreeXrayPorts(t *testing.T) {
 	t.Helper()
-	oldAPI, oldSlot, oldMetrics := xray.ApiPort, xray.SlotPortStart, xray.MetricsPort
+	oldAPI, oldSlot, oldMetrics, oldCheck := xray.ApiPort, xray.SlotPortStart, xray.MetricsPort, xray.CheckPort
 	xray.ApiPort = freePort(t)
 	xray.MetricsPort = freePort(t)
+	xray.CheckPort = freePort(t)
 	xray.SlotPortStart = freePortRange(t, 4)
-	t.Cleanup(func() { xray.ApiPort, xray.SlotPortStart, xray.MetricsPort = oldAPI, oldSlot, oldMetrics })
+	t.Cleanup(func() {
+		xray.ApiPort, xray.SlotPortStart, xray.MetricsPort, xray.CheckPort = oldAPI, oldSlot, oldMetrics, oldCheck
+	})
 }
 
 // newRealSupervisor builds a supervisor over a temp store/paths. Its watchdog

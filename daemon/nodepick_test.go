@@ -178,3 +178,26 @@ func pickKeys(p *nodePicker, members []xray.SlotMember, incumbent []string) []st
 func poolPick(sl xray.Slot) xray.MasterPick {
 	return xray.MasterPick{Picked: sl.Picked, Active: sl.Active}
 }
+
+// One lost ping (seen by two polls) keeps a healthy node; loss that lasts
+// moves off it.
+func TestPickToleratesOneLostPing(t *testing.T) {
+	p := newNodePicker()
+	sl := pickSlot("a", "b", "c")
+	poll := func(n, aFail int) []string {
+		var got []string
+		for range n {
+			p.observe(sl, tags(map[string]nodeStatus{"a": win(2, aFail, 100), "b": win(2, 0, 110), "c": win(2, 0, 200)}))
+			got = pickKeys(p, sl[0].Members, []string{"a", "b", "c"})
+		}
+		return got
+	}
+	want := []string{"a", "b", "c"}
+	poll(5, 0)
+	if got := poll(2, 1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("one lost ping moved the pick: %v", got)
+	}
+	if got := poll(4, 1); !reflect.DeepEqual(got[:2], []string{"b", "c"}) {
+		t.Fatalf("lasting loss kept a: %v", got)
+	}
+}

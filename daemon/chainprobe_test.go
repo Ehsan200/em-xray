@@ -274,3 +274,32 @@ func TestDuePairsWindow(t *testing.T) {
 		t.Fatalf("nothing due: %v", got)
 	}
 }
+
+// A single failure of a proven pair waits for its retest: unconfirmed it
+// barely costs, confirmed the pair is bad.
+func TestChainLoneFailureNeedsRetest(t *testing.T) {
+	members := []xray.SlotMember{{Key: "n"}}
+	now := time.Now()
+	c := newChainScores()
+	cost := func() float64 { return c.view("M", members).of("n").cost }
+	c.record("M", "n", 1, 1, 300, nil, now)
+	c.record("M", "n", 0, 1, 0, nil, now)
+	if cost() != 300 {
+		t.Fatalf("lone failure already counted: cost %v", cost())
+	}
+	if !c.due("M", "n", now.Add(chainProbeTick)) {
+		t.Fatal("no quick retest")
+	}
+	c.record("M", "n", 1, 1, 300, nil, now)
+	if got := cost(); got <= 300 || got > 300*nodeStickyRatio {
+		t.Fatalf("a blip must cost a little, within the sticky margin: %v", got)
+	}
+	if c.due("M", "n", now.Add(chainProbeTick)) {
+		t.Fatal("still on quick retest after passing")
+	}
+	c.record("M", "n", 0, 1, 0, nil, now)
+	c.record("M", "n", 0, 1, 0, nil, now)
+	if c.view("M", members).of("n").class != chainBad {
+		t.Fatal("confirmed failure kept the pair")
+	}
+}

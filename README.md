@@ -518,6 +518,14 @@ entries only (no subscription) is auto. Changing a strategy applies live.
 - **Watchdog** restarts a crashed xray with backoff. Separately the daemon calls xray's local stats
   API every 30s and force-restarts after three consecutive failures; `emx status` shows
   `health: responsive` and the health-restart count.
+- **Stuck-traffic recovery**. An answering API doesn't prove traffic passes, so every 2 min the
+  daemon also downloads 64 KB through the running xray (about 45 MB a day per WireGuard exit, plus
+  the same once for the pools). If no master gets through three rounds in a row while the nodes in
+  use work when dialled directly, xray is restarted. A WireGuard exit (WARP) that fails three rounds
+  while the box itself is online is reconnected on its own, leaving other connections alone; if
+  that doesn't help and it worked before, xray is restarted once. Repeats back off from 30 min to
+  6h. Look for `path check:` and `exit check:` in the daemon log. Use each WireGuard key on one box
+  only: a second session on the same key cuts the first one off.
 - **Dead nodes are parked** (stable pools). xray's metrics endpoint (loopback, from `11933`) exposes the burst
   observatory's per-node pings; every 30s the daemon reads it, and a node whose every ping failed
   for 15 min is left out of its pool (a live outbound removal). It returns on trial after 30 min,

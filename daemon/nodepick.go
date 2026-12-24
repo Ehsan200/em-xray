@@ -62,7 +62,6 @@ type nodeScore struct {
 	lastRTT float64 // latest round's latency (agile ranks by it)
 	hasRTT  bool
 	alive   bool // latest window has a success
-	clean   bool // latest window has no failure
 	sampled bool
 	// wentDown: alive in the previous poll, dead in this one.
 	wentDown bool
@@ -132,18 +131,21 @@ func (p *nodePicker) observe(slots []xray.Slot, byTag map[string]nodeStatus) boo
 				sc.rttMs += nodeScoreAlpha * (float64(st.Delay) - sc.rttMs)
 			}
 		}
-		sc.alive, sc.clean, sc.sampled = st.Alive, st.HealthPing.Fail == 0, true
+		sc.alive, sc.sampled = st.Alive, true
 	}
 	return true
 }
 
+// tier classes a member. One lost ping doesn't make a healthy node suspect:
+// the success average only falls below nodeHealthyRatio once losses last about
+// two ping rounds. A node that failed every ping is dead at once.
 func (sc *nodeScore) tier() int {
 	switch {
 	case sc == nil || !sc.sampled:
 		return tierUnknown
 	case !sc.alive:
 		return tierDead
-	case !sc.clean || sc.ok < nodeHealthyRatio || !sc.hasRTT:
+	case sc.ok < nodeHealthyRatio || !sc.hasRTT:
 		return tierSuspect
 	}
 	return tierHealthy

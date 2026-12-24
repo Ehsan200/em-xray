@@ -35,6 +35,16 @@ const (
 // MetricsPort is a var for the same reason as ApiPort.
 var MetricsPort = DefaultMetricsPort
 
+// CheckPort is the loopback socks inbound through which the daemon sends test
+// traffic out of the running xray's own WireGuard exits (see checkInbound).
+// A var for the same reason as ApiPort.
+var CheckPort = DefaultCheckPort
+
+const (
+	DefaultCheckPort = 11934
+	CheckTag         = "check-in"
+)
+
 // SlotPortStart is the first slot inbound port (a var for the same reason as
 // ApiPort: tests run a real xray on free ports, never the live ones).
 var SlotPortStart = DefaultSlotPortStart

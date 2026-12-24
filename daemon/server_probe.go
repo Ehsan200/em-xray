@@ -35,7 +35,9 @@ func (s *Server) XrayRestart(ctx context.Context, _ *emxv1.Empty) (*emxv1.XrayRe
 
 // Test measures the real round-trip latency through one or more stored configs:
 // a throwaway xray is started with a loopback socks inbound per config and the
-// probe URL is fetched through each. It never touches the live xray. Latencies
+// probe URL is fetched through each. It never touches the live xray, except for
+// a WireGuard exit already running there: that is tested through the live
+// session, since a second one on its key would cut it off. Latencies
 // for subscription nodes are persisted so the node views can show them.
 func (s *Server) Test(ctx context.Context, req *emxv1.TestRequest) (*emxv1.TestReply, error) {
 	items, subID, err := s.testItems(req)
@@ -59,7 +61,7 @@ func (s *Server) Test(ctx context.Context, req *emxv1.TestRequest) (*emxv1.TestR
 		opts.Timeout = time.Duration(req.TimeoutSec) * time.Second
 	}
 
-	results := xray.ProbeOutbounds(ctx, items, opts)
+	results := s.sup.probeItems(ctx, items, opts)
 	out := make([]*emxv1.TestResult, 0, len(results))
 	for _, r := range results {
 		tr := &emxv1.TestResult{

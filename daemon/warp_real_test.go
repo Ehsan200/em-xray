@@ -11,15 +11,11 @@ import (
 	"github.com/ehsan200/em-xray/internal/xraybin"
 )
 
-// A WARP entry is a WireGuard outbound. Server A is a plain xray WireGuard
-// server standing in for Cloudflare (WARP itself is unreachable from CI);
-// server B is a full emx supervisor with the entry built exactly as
-// `emx warp add` builds it, reserved bytes included, and a socks inbound
-// routed to xray:warp. A connection only counts when it came out of A's
-// tunnel, so this proves client → inbound → warp → net.
-func TestWarpEntryCarriesTraffic(t *testing.T) {
-	needRealXray(t)
-	echo := startEcho(t)
+// startWarpServer runs a plain xray WireGuard server that sends every
+// connection to dest through a counting socks, and returns the client entry's
+// outbound JSON (as `emx warp add` builds it) and the exit counter.
+func startWarpServer(t *testing.T, dest string) (string, func() int64) {
+	t.Helper()
 	exitPort, exited := startSocks5(t)
 
 	srvPriv, srvPub, err := xray.NewWireGuardKey()
@@ -50,7 +46,7 @@ func TestWarpEntryCarriesTraffic(t *testing.T) {
 		// dials a public-looking address and A redirects it to the echo —
 		// through the counting socks.
 		"outbounds": []any{
-			map[string]any{"tag": "out", "protocol": "freedom", "settings": map[string]any{"redirect": echo},
+			map[string]any{"tag": "out", "protocol": "freedom", "settings": map[string]any{"redirect": dest},
 				"streamSettings": map[string]any{"sockopt": map[string]any{"dialerProxy": "exit"}}},
 			map[string]any{"tag": "exit", "protocol": "socks", "settings": map[string]any{
 				"servers": []any{map[string]any{"address": "127.0.0.1", "port": exitPort}}}},
@@ -75,9 +71,6 @@ func TestWarpEntryCarriesTraffic(t *testing.T) {
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	waitListening(t, readyPort)
 
-	// ---- server B: emx with the WARP-shaped entry --------------------------
-	useFreeXrayPorts(t)
-	store, sup := newRealSupervisor(t)
 	ob, err := xray.WireGuard{
 		PrivateKey:    cliPriv,
 		Addresses:     []string{"172.16.0.2", "fd01::2"},
@@ -89,7 +82,24 @@ func TestWarpEntryCarriesTraffic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.CreateEntry(&xray.XrayEntry{Name: "warp", Enabled: true, Outbound: string(ob)}); err != nil {
+	return string(ob), exited
+}
+
+// A WARP entry is a WireGuard outbound. Server A is a plain xray WireGuard
+// server standing in for Cloudflare (WARP itself is unreachable from CI);
+// server B is a full emx supervisor with the entry built exactly as
+// `emx warp add` builds it, reserved bytes included, and a socks inbound
+// routed to xray:warp. A connection only counts when it came out of A's
+// tunnel, so this proves client → inbound → warp → net.
+func TestWarpEntryCarriesTraffic(t *testing.T) {
+	needRealXray(t)
+	echo := startEcho(t)
+	ob, exited := startWarpServer(t, echo)
+
+	// ---- server B: emx with the WARP-shaped entry --------------------------
+	useFreeXrayPorts(t)
+	store, sup := newRealSupervisor(t)
+	if err := store.CreateEntry(&xray.XrayEntry{Name: "warp", Enabled: true, Outbound: ob}); err != nil {
 		t.Fatal(err)
 	}
 	gate := freePort(t)

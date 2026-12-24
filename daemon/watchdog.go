@@ -31,6 +31,7 @@ type Watchdog struct {
 	cmd      *exec.Cmd
 	running  bool
 	restarts int32
+	asked    bool // Restart signalled the current child; its exit is no crash
 	lastErr  string
 
 	stopCh chan struct{}
@@ -93,6 +94,7 @@ func (w *Watchdog) supervise() {
 		w.mu.Lock()
 		w.cmd = cmd
 		w.running = true
+		w.asked = false
 		w.lastErr = ""
 		w.mu.Unlock()
 		w.log.Printf("xray started (pid %d)", cmd.Process.Pid)
@@ -108,7 +110,7 @@ func (w *Watchdog) supervise() {
 			stopping = true
 		default:
 		}
-		if !stopping {
+		if !stopping && !w.asked {
 			w.restarts++
 			if waitErr != nil {
 				w.lastErr = waitErr.Error()
@@ -171,6 +173,7 @@ func (w *Watchdog) Restart() {
 	w.mu.Lock()
 	cmd := w.cmd
 	running := w.running
+	w.asked = running
 	w.mu.Unlock()
 	if running && cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Signal(sigTerm)
