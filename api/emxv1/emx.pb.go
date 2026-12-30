@@ -4928,7 +4928,7 @@ const file_emx_proto_rawDesc = "" +
 	"\x10InboundUserReply\x12$\n" +
 	"\x04user\x18\x01 \x01(\v2\x10.emx.v1.UserInfoR\x04user\">\n" +
 	"\x14InboundUserListReply\x12&\n" +
-	"\x05users\x18\x01 \x03(\v2\x10.emx.v1.UserInfoR\x05users2\xb3\x17\n" +
+	"\x05users\x18\x01 \x03(\v2\x10.emx.v1.UserInfoR\x05users2\xf9\x17\n" +
 	"\x06Daemon\x12.\n" +
 	"\x04Ping\x12\x13.emx.v1.PingRequest\x1a\x11.emx.v1.PingReply\x124\n" +
 	"\x06Status\x12\x15.emx.v1.StatusRequest\x1a\x13.emx.v1.StatusReply\x12:\n" +
@@ -4958,7 +4958,8 @@ const file_emx_proto_rawDesc = "" +
 	"\rInboundRemove\x12\x11.emx.v1.IdRequest\x1a\r.emx.v1.Empty\x12B\n" +
 	"\x10InboundDuplicate\x12\x18.emx.v1.DuplicateRequest\x1a\x14.emx.v1.InboundReply\x12:\n" +
 	"\x10InboundGetConfig\x12\x11.emx.v1.IdRequest\x1a\x13.emx.v1.ConfigReply\x12B\n" +
-	"\x10InboundSetConfig\x12\x18.emx.v1.SetConfigRequest\x1a\x14.emx.v1.InboundReply\x12F\n" +
+	"\x10InboundSetConfig\x12\x18.emx.v1.SetConfigRequest\x1a\x14.emx.v1.InboundReply\x12D\n" +
+	"\x11InboundSetEnabled\x12\x19.emx.v1.SetEnabledRequest\x1a\x14.emx.v1.InboundReply\x12F\n" +
 	"\x10InboundSetTarget\x12\x1c.emx.v1.InboundTargetRequest\x1a\x14.emx.v1.InboundReply\x124\n" +
 	"\n" +
 	"Interfaces\x12\r.emx.v1.Empty\x1a\x17.emx.v1.InterfacesReply\x12I\n" +
@@ -5124,81 +5125,83 @@ var file_emx_proto_depIdxs = []int32{
 	32, // 47: emx.v1.Daemon.InboundDuplicate:input_type -> emx.v1.DuplicateRequest
 	31, // 48: emx.v1.Daemon.InboundGetConfig:input_type -> emx.v1.IdRequest
 	36, // 49: emx.v1.Daemon.InboundSetConfig:input_type -> emx.v1.SetConfigRequest
-	64, // 50: emx.v1.Daemon.InboundSetTarget:input_type -> emx.v1.InboundTargetRequest
-	30, // 51: emx.v1.Daemon.Interfaces:input_type -> emx.v1.Empty
-	68, // 52: emx.v1.Daemon.InboundUserAdd:input_type -> emx.v1.InboundUserAddRequest
-	31, // 53: emx.v1.Daemon.InboundUserList:input_type -> emx.v1.IdRequest
-	31, // 54: emx.v1.Daemon.InboundUserRemove:input_type -> emx.v1.IdRequest
-	6,  // 55: emx.v1.Daemon.InboundUserSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	30, // 56: emx.v1.Daemon.Winners:input_type -> emx.v1.Empty
-	9,  // 57: emx.v1.Daemon.PoolHealth:input_type -> emx.v1.PoolHealthRequest
-	13, // 58: emx.v1.Daemon.Traffic:input_type -> emx.v1.TrafficRequest
-	30, // 59: emx.v1.Daemon.TrafficLive:input_type -> emx.v1.Empty
-	18, // 60: emx.v1.Daemon.TrafficRetention:input_type -> emx.v1.TrafficRetentionRequest
-	30, // 61: emx.v1.Daemon.ExportConfig:input_type -> emx.v1.Empty
-	37, // 62: emx.v1.Daemon.ImportConfig:input_type -> emx.v1.ImportRequest
-	20, // 63: emx.v1.Daemon.SubAdd:input_type -> emx.v1.SubAddRequest
-	30, // 64: emx.v1.Daemon.SubList:input_type -> emx.v1.Empty
-	31, // 65: emx.v1.Daemon.SubRemove:input_type -> emx.v1.IdRequest
-	6,  // 66: emx.v1.Daemon.SubSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	24, // 67: emx.v1.Daemon.SubRefresh:input_type -> emx.v1.SubRefreshRequest
-	31, // 68: emx.v1.Daemon.SubNodes:input_type -> emx.v1.IdRequest
-	28, // 69: emx.v1.Daemon.SubSetNodeDisabled:input_type -> emx.v1.SubNodeDisabledRequest
-	29, // 70: emx.v1.Daemon.SubSetNodePinned:input_type -> emx.v1.SubNodePinnedRequest
-	5,  // 71: emx.v1.Daemon.SubRename:input_type -> emx.v1.RenameRequest
-	4,  // 72: emx.v1.Daemon.SubSetOptions:input_type -> emx.v1.SubOptionsRequest
-	40, // 73: emx.v1.Daemon.Ping:output_type -> emx.v1.PingReply
-	42, // 74: emx.v1.Daemon.Status:output_type -> emx.v1.StatusReply
-	45, // 75: emx.v1.Daemon.Shutdown:output_type -> emx.v1.ShutdownReply
-	0,  // 76: emx.v1.Daemon.XrayRestart:output_type -> emx.v1.XrayRestartReply
-	3,  // 77: emx.v1.Daemon.Test:output_type -> emx.v1.TestReply
-	33, // 78: emx.v1.Daemon.XrayConfig:output_type -> emx.v1.ConfigReply
-	47, // 79: emx.v1.Daemon.LogLevel:output_type -> emx.v1.LogLevelReply
-	54, // 80: emx.v1.Daemon.LogCap:output_type -> emx.v1.LogCapReply
-	49, // 81: emx.v1.Daemon.ProbeInterval:output_type -> emx.v1.ProbeIntervalReply
-	52, // 82: emx.v1.Daemon.AutoStrategy:output_type -> emx.v1.AutoStrategyReply
-	56, // 83: emx.v1.Daemon.TemplateList:output_type -> emx.v1.TemplateListReply
-	59, // 84: emx.v1.Daemon.EntryAdd:output_type -> emx.v1.EntryReply
-	60, // 85: emx.v1.Daemon.EntryList:output_type -> emx.v1.EntryListReply
-	30, // 86: emx.v1.Daemon.EntryRemove:output_type -> emx.v1.Empty
-	30, // 87: emx.v1.Daemon.EntryRename:output_type -> emx.v1.Empty
-	59, // 88: emx.v1.Daemon.EntryDuplicate:output_type -> emx.v1.EntryReply
-	33, // 89: emx.v1.Daemon.EntryGetConfig:output_type -> emx.v1.ConfigReply
-	59, // 90: emx.v1.Daemon.EntrySetConfig:output_type -> emx.v1.EntryReply
-	59, // 91: emx.v1.Daemon.EntrySetMux:output_type -> emx.v1.EntryReply
-	59, // 92: emx.v1.Daemon.EntrySetDialer:output_type -> emx.v1.EntryReply
-	60, // 93: emx.v1.Daemon.EntryBulkDialer:output_type -> emx.v1.EntryListReply
-	63, // 94: emx.v1.Daemon.InboundAdd:output_type -> emx.v1.InboundReply
-	67, // 95: emx.v1.Daemon.InboundList:output_type -> emx.v1.InboundListReply
-	30, // 96: emx.v1.Daemon.InboundRemove:output_type -> emx.v1.Empty
-	63, // 97: emx.v1.Daemon.InboundDuplicate:output_type -> emx.v1.InboundReply
-	33, // 98: emx.v1.Daemon.InboundGetConfig:output_type -> emx.v1.ConfigReply
-	63, // 99: emx.v1.Daemon.InboundSetConfig:output_type -> emx.v1.InboundReply
-	63, // 100: emx.v1.Daemon.InboundSetTarget:output_type -> emx.v1.InboundReply
-	66, // 101: emx.v1.Daemon.Interfaces:output_type -> emx.v1.InterfacesReply
-	70, // 102: emx.v1.Daemon.InboundUserAdd:output_type -> emx.v1.InboundUserReply
-	71, // 103: emx.v1.Daemon.InboundUserList:output_type -> emx.v1.InboundUserListReply
-	30, // 104: emx.v1.Daemon.InboundUserRemove:output_type -> emx.v1.Empty
-	30, // 105: emx.v1.Daemon.InboundUserSetEnabled:output_type -> emx.v1.Empty
-	8,  // 106: emx.v1.Daemon.Winners:output_type -> emx.v1.WinnersReply
-	12, // 107: emx.v1.Daemon.PoolHealth:output_type -> emx.v1.PoolHealthReply
-	15, // 108: emx.v1.Daemon.Traffic:output_type -> emx.v1.TrafficReply
-	17, // 109: emx.v1.Daemon.TrafficLive:output_type -> emx.v1.TrafficLiveReply
-	19, // 110: emx.v1.Daemon.TrafficRetention:output_type -> emx.v1.TrafficRetentionReply
-	33, // 111: emx.v1.Daemon.ExportConfig:output_type -> emx.v1.ConfigReply
-	38, // 112: emx.v1.Daemon.ImportConfig:output_type -> emx.v1.ImportReply
-	22, // 113: emx.v1.Daemon.SubAdd:output_type -> emx.v1.SubReply
-	23, // 114: emx.v1.Daemon.SubList:output_type -> emx.v1.SubListReply
-	30, // 115: emx.v1.Daemon.SubRemove:output_type -> emx.v1.Empty
-	30, // 116: emx.v1.Daemon.SubSetEnabled:output_type -> emx.v1.Empty
-	25, // 117: emx.v1.Daemon.SubRefresh:output_type -> emx.v1.SubRefreshReply
-	27, // 118: emx.v1.Daemon.SubNodes:output_type -> emx.v1.SubNodesReply
-	30, // 119: emx.v1.Daemon.SubSetNodeDisabled:output_type -> emx.v1.Empty
-	30, // 120: emx.v1.Daemon.SubSetNodePinned:output_type -> emx.v1.Empty
-	30, // 121: emx.v1.Daemon.SubRename:output_type -> emx.v1.Empty
-	22, // 122: emx.v1.Daemon.SubSetOptions:output_type -> emx.v1.SubReply
-	73, // [73:123] is the sub-list for method output_type
-	23, // [23:73] is the sub-list for method input_type
+	6,  // 50: emx.v1.Daemon.InboundSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	64, // 51: emx.v1.Daemon.InboundSetTarget:input_type -> emx.v1.InboundTargetRequest
+	30, // 52: emx.v1.Daemon.Interfaces:input_type -> emx.v1.Empty
+	68, // 53: emx.v1.Daemon.InboundUserAdd:input_type -> emx.v1.InboundUserAddRequest
+	31, // 54: emx.v1.Daemon.InboundUserList:input_type -> emx.v1.IdRequest
+	31, // 55: emx.v1.Daemon.InboundUserRemove:input_type -> emx.v1.IdRequest
+	6,  // 56: emx.v1.Daemon.InboundUserSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	30, // 57: emx.v1.Daemon.Winners:input_type -> emx.v1.Empty
+	9,  // 58: emx.v1.Daemon.PoolHealth:input_type -> emx.v1.PoolHealthRequest
+	13, // 59: emx.v1.Daemon.Traffic:input_type -> emx.v1.TrafficRequest
+	30, // 60: emx.v1.Daemon.TrafficLive:input_type -> emx.v1.Empty
+	18, // 61: emx.v1.Daemon.TrafficRetention:input_type -> emx.v1.TrafficRetentionRequest
+	30, // 62: emx.v1.Daemon.ExportConfig:input_type -> emx.v1.Empty
+	37, // 63: emx.v1.Daemon.ImportConfig:input_type -> emx.v1.ImportRequest
+	20, // 64: emx.v1.Daemon.SubAdd:input_type -> emx.v1.SubAddRequest
+	30, // 65: emx.v1.Daemon.SubList:input_type -> emx.v1.Empty
+	31, // 66: emx.v1.Daemon.SubRemove:input_type -> emx.v1.IdRequest
+	6,  // 67: emx.v1.Daemon.SubSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	24, // 68: emx.v1.Daemon.SubRefresh:input_type -> emx.v1.SubRefreshRequest
+	31, // 69: emx.v1.Daemon.SubNodes:input_type -> emx.v1.IdRequest
+	28, // 70: emx.v1.Daemon.SubSetNodeDisabled:input_type -> emx.v1.SubNodeDisabledRequest
+	29, // 71: emx.v1.Daemon.SubSetNodePinned:input_type -> emx.v1.SubNodePinnedRequest
+	5,  // 72: emx.v1.Daemon.SubRename:input_type -> emx.v1.RenameRequest
+	4,  // 73: emx.v1.Daemon.SubSetOptions:input_type -> emx.v1.SubOptionsRequest
+	40, // 74: emx.v1.Daemon.Ping:output_type -> emx.v1.PingReply
+	42, // 75: emx.v1.Daemon.Status:output_type -> emx.v1.StatusReply
+	45, // 76: emx.v1.Daemon.Shutdown:output_type -> emx.v1.ShutdownReply
+	0,  // 77: emx.v1.Daemon.XrayRestart:output_type -> emx.v1.XrayRestartReply
+	3,  // 78: emx.v1.Daemon.Test:output_type -> emx.v1.TestReply
+	33, // 79: emx.v1.Daemon.XrayConfig:output_type -> emx.v1.ConfigReply
+	47, // 80: emx.v1.Daemon.LogLevel:output_type -> emx.v1.LogLevelReply
+	54, // 81: emx.v1.Daemon.LogCap:output_type -> emx.v1.LogCapReply
+	49, // 82: emx.v1.Daemon.ProbeInterval:output_type -> emx.v1.ProbeIntervalReply
+	52, // 83: emx.v1.Daemon.AutoStrategy:output_type -> emx.v1.AutoStrategyReply
+	56, // 84: emx.v1.Daemon.TemplateList:output_type -> emx.v1.TemplateListReply
+	59, // 85: emx.v1.Daemon.EntryAdd:output_type -> emx.v1.EntryReply
+	60, // 86: emx.v1.Daemon.EntryList:output_type -> emx.v1.EntryListReply
+	30, // 87: emx.v1.Daemon.EntryRemove:output_type -> emx.v1.Empty
+	30, // 88: emx.v1.Daemon.EntryRename:output_type -> emx.v1.Empty
+	59, // 89: emx.v1.Daemon.EntryDuplicate:output_type -> emx.v1.EntryReply
+	33, // 90: emx.v1.Daemon.EntryGetConfig:output_type -> emx.v1.ConfigReply
+	59, // 91: emx.v1.Daemon.EntrySetConfig:output_type -> emx.v1.EntryReply
+	59, // 92: emx.v1.Daemon.EntrySetMux:output_type -> emx.v1.EntryReply
+	59, // 93: emx.v1.Daemon.EntrySetDialer:output_type -> emx.v1.EntryReply
+	60, // 94: emx.v1.Daemon.EntryBulkDialer:output_type -> emx.v1.EntryListReply
+	63, // 95: emx.v1.Daemon.InboundAdd:output_type -> emx.v1.InboundReply
+	67, // 96: emx.v1.Daemon.InboundList:output_type -> emx.v1.InboundListReply
+	30, // 97: emx.v1.Daemon.InboundRemove:output_type -> emx.v1.Empty
+	63, // 98: emx.v1.Daemon.InboundDuplicate:output_type -> emx.v1.InboundReply
+	33, // 99: emx.v1.Daemon.InboundGetConfig:output_type -> emx.v1.ConfigReply
+	63, // 100: emx.v1.Daemon.InboundSetConfig:output_type -> emx.v1.InboundReply
+	63, // 101: emx.v1.Daemon.InboundSetEnabled:output_type -> emx.v1.InboundReply
+	63, // 102: emx.v1.Daemon.InboundSetTarget:output_type -> emx.v1.InboundReply
+	66, // 103: emx.v1.Daemon.Interfaces:output_type -> emx.v1.InterfacesReply
+	70, // 104: emx.v1.Daemon.InboundUserAdd:output_type -> emx.v1.InboundUserReply
+	71, // 105: emx.v1.Daemon.InboundUserList:output_type -> emx.v1.InboundUserListReply
+	30, // 106: emx.v1.Daemon.InboundUserRemove:output_type -> emx.v1.Empty
+	30, // 107: emx.v1.Daemon.InboundUserSetEnabled:output_type -> emx.v1.Empty
+	8,  // 108: emx.v1.Daemon.Winners:output_type -> emx.v1.WinnersReply
+	12, // 109: emx.v1.Daemon.PoolHealth:output_type -> emx.v1.PoolHealthReply
+	15, // 110: emx.v1.Daemon.Traffic:output_type -> emx.v1.TrafficReply
+	17, // 111: emx.v1.Daemon.TrafficLive:output_type -> emx.v1.TrafficLiveReply
+	19, // 112: emx.v1.Daemon.TrafficRetention:output_type -> emx.v1.TrafficRetentionReply
+	33, // 113: emx.v1.Daemon.ExportConfig:output_type -> emx.v1.ConfigReply
+	38, // 114: emx.v1.Daemon.ImportConfig:output_type -> emx.v1.ImportReply
+	22, // 115: emx.v1.Daemon.SubAdd:output_type -> emx.v1.SubReply
+	23, // 116: emx.v1.Daemon.SubList:output_type -> emx.v1.SubListReply
+	30, // 117: emx.v1.Daemon.SubRemove:output_type -> emx.v1.Empty
+	30, // 118: emx.v1.Daemon.SubSetEnabled:output_type -> emx.v1.Empty
+	25, // 119: emx.v1.Daemon.SubRefresh:output_type -> emx.v1.SubRefreshReply
+	27, // 120: emx.v1.Daemon.SubNodes:output_type -> emx.v1.SubNodesReply
+	30, // 121: emx.v1.Daemon.SubSetNodeDisabled:output_type -> emx.v1.Empty
+	30, // 122: emx.v1.Daemon.SubSetNodePinned:output_type -> emx.v1.Empty
+	30, // 123: emx.v1.Daemon.SubRename:output_type -> emx.v1.Empty
+	22, // 124: emx.v1.Daemon.SubSetOptions:output_type -> emx.v1.SubReply
+	74, // [74:125] is the sub-list for method output_type
+	23, // [23:74] is the sub-list for method input_type
 	23, // [23:23] is the sub-list for extension type_name
 	23, // [23:23] is the sub-list for extension extendee
 	0,  // [0:23] is the sub-list for field type_name

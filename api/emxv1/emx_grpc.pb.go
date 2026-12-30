@@ -46,6 +46,7 @@ const (
 	Daemon_InboundDuplicate_FullMethodName      = "/emx.v1.Daemon/InboundDuplicate"
 	Daemon_InboundGetConfig_FullMethodName      = "/emx.v1.Daemon/InboundGetConfig"
 	Daemon_InboundSetConfig_FullMethodName      = "/emx.v1.Daemon/InboundSetConfig"
+	Daemon_InboundSetEnabled_FullMethodName     = "/emx.v1.Daemon/InboundSetEnabled"
 	Daemon_InboundSetTarget_FullMethodName      = "/emx.v1.Daemon/InboundSetTarget"
 	Daemon_Interfaces_FullMethodName            = "/emx.v1.Daemon/Interfaces"
 	Daemon_InboundUserAdd_FullMethodName        = "/emx.v1.Daemon/InboundUserAdd"
@@ -109,6 +110,7 @@ type DaemonClient interface {
 	InboundDuplicate(ctx context.Context, in *DuplicateRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	InboundGetConfig(ctx context.Context, in *IdRequest, opts ...grpc.CallOption) (*ConfigReply, error)
 	InboundSetConfig(ctx context.Context, in *SetConfigRequest, opts ...grpc.CallOption) (*InboundReply, error)
+	InboundSetEnabled(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	InboundSetTarget(ctx context.Context, in *InboundTargetRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	Interfaces(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*InterfacesReply, error)
 	// Multi-user: extra clients on an inbound with per-user traffic + byte caps.
@@ -420,6 +422,16 @@ func (c *daemonClient) InboundSetConfig(ctx context.Context, in *SetConfigReques
 	return out, nil
 }
 
+func (c *daemonClient) InboundSetEnabled(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*InboundReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InboundReply)
+	err := c.cc.Invoke(ctx, Daemon_InboundSetEnabled_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *daemonClient) InboundSetTarget(ctx context.Context, in *InboundTargetRequest, opts ...grpc.CallOption) (*InboundReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(InboundReply)
@@ -688,6 +700,7 @@ type DaemonServer interface {
 	InboundDuplicate(context.Context, *DuplicateRequest) (*InboundReply, error)
 	InboundGetConfig(context.Context, *IdRequest) (*ConfigReply, error)
 	InboundSetConfig(context.Context, *SetConfigRequest) (*InboundReply, error)
+	InboundSetEnabled(context.Context, *SetEnabledRequest) (*InboundReply, error)
 	InboundSetTarget(context.Context, *InboundTargetRequest) (*InboundReply, error)
 	Interfaces(context.Context, *Empty) (*InterfacesReply, error)
 	// Multi-user: extra clients on an inbound with per-user traffic + byte caps.
@@ -809,6 +822,9 @@ func (UnimplementedDaemonServer) InboundGetConfig(context.Context, *IdRequest) (
 }
 func (UnimplementedDaemonServer) InboundSetConfig(context.Context, *SetConfigRequest) (*InboundReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method InboundSetConfig not implemented")
+}
+func (UnimplementedDaemonServer) InboundSetEnabled(context.Context, *SetEnabledRequest) (*InboundReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method InboundSetEnabled not implemented")
 }
 func (UnimplementedDaemonServer) InboundSetTarget(context.Context, *InboundTargetRequest) (*InboundReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method InboundSetTarget not implemented")
@@ -1386,6 +1402,24 @@ func _Daemon_InboundSetConfig_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Daemon_InboundSetEnabled_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetEnabledRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).InboundSetEnabled(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_InboundSetEnabled_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).InboundSetEnabled(ctx, req.(*SetEnabledRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Daemon_InboundSetTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(InboundTargetRequest)
 	if err := dec(in); err != nil {
@@ -1914,6 +1948,10 @@ var Daemon_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InboundSetConfig",
 			Handler:    _Daemon_InboundSetConfig_Handler,
+		},
+		{
+			MethodName: "InboundSetEnabled",
+			Handler:    _Daemon_InboundSetEnabled_Handler,
 		},
 		{
 			MethodName: "InboundSetTarget",

@@ -22,7 +22,7 @@ func inboundCmd() *cobra.Command {
 	}
 	c.AddCommand(inboundAddCmd(), inboundListCmd(), inboundRemoveCmd(),
 		inboundDuplicateCmd(), inboundEditCmd(), inboundQRCmd(), inboundUserCmd(),
-		inboundTargetCmd(), interfacesCmd())
+		inboundTargetCmd(), interfacesCmd(), inboundEnableCmd(true), inboundEnableCmd(false))
 	return c
 }
 
@@ -44,6 +44,39 @@ func inboundTargetCmd() *cobra.Command {
 					return err
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s → %s\n", reply.Inbound.Name, reply.Inbound.Target)
+				return nil
+			})
+		},
+	}
+}
+
+// inboundEnableCmd turns an inbound off without removing it, or back on.
+func inboundEnableCmd(enable bool) *cobra.Command {
+	use, short := "enable <id>", "serve a disabled inbound again (same port, keys and links)"
+	if !enable {
+		use, short = "disable <id>", "stop serving an inbound without removing it (config, keys and users kept)"
+	}
+	return &cobra.Command{
+		Use: use, Short: short, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id, err := parseID(args[0])
+			if err != nil {
+				return err
+			}
+			return withClient(cmd, func(ctx context.Context, cl emxv1.DaemonClient) error {
+				reply, err := cl.InboundSetEnabled(ctx, &emxv1.SetEnabledRequest{Id: id, Enabled: enable})
+				if err != nil {
+					return err
+				}
+				out := cmd.OutOrStdout()
+				if enable {
+					fmt.Fprintf(out, "enabled %s\n", reply.Inbound.Name)
+				} else {
+					fmt.Fprintf(out, "disabled %s — config kept; `emx in enable %d` brings it back\n", reply.Inbound.Name, id)
+				}
+				if isCaddyInboundInfo(reply.Inbound) {
+					return maybeApplyCaddy(cmd)
+				}
 				return nil
 			})
 		},

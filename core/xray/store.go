@@ -604,6 +604,7 @@ func (s *Store) DuplicateInbound(id uint, newName string) (*Inbound, error) {
 		dup.ClientEmail = sanitizeKey(dup.Name) + "@xhttp.local"
 	}
 	dup.CreatedAt, dup.UpdatedAt = time.Time{}, time.Time{}
+	dup.Enabled = true // a copy is a new server: it starts on, even off a disabled source
 	if err := Materialize(&dup); err != nil {
 		return nil, err
 	}

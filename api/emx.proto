@@ -42,6 +42,7 @@ service Daemon {
   rpc InboundDuplicate(DuplicateRequest) returns (InboundReply);
   rpc InboundGetConfig(IdRequest) returns (ConfigReply);    // editable inbound JSON
   rpc InboundSetConfig(SetConfigRequest) returns (InboundReply);
+  rpc InboundSetEnabled(SetEnabledRequest) returns (InboundReply); // off = not served, config kept
   rpc InboundSetTarget(InboundTargetRequest) returns (InboundReply); // change where its traffic egresses
   rpc Interfaces(Empty) returns (InterfacesReply);                   // this server's network interfaces (iface: targets)
 

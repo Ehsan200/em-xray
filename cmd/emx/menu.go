@@ -160,10 +160,11 @@ func (s *menuSession) inboundsMenu() {
 			if in.Port == 0 && in.Listen != "" {
 				endpoint = in.Listen
 			}
-			items = append(items, selectItem{
-				label: in.Name,
-				desc:  fmt.Sprintf("%s %s → %s", in.Protocol, endpoint, in.Target),
-			})
+			desc := fmt.Sprintf("%s %s → %s", in.Protocol, endpoint, in.Target)
+			if !in.Enabled {
+				desc += " · disabled"
+			}
+			items = append(items, selectItem{label: in.Name, desc: desc})
 		}
 		items = append(items, selectItem{label: "+ Add inbound"}, selectItem{label: "← Back"})
 
@@ -186,6 +187,11 @@ func (s *menuSession) inboundActions(in *emxv1.InboundInfo) {
 			endpoint = in.Listen
 		}
 		title := fmt.Sprintf("Inbound: %s (%s %s → %s)", in.Name, in.Protocol, endpoint, in.Target)
+		toggle := selectItem{"Disable", "stop serving it — config, keys and users are kept"}
+		if !in.Enabled {
+			title += " · disabled"
+			toggle = selectItem{"Enable", "serve it again — same port, keys and links"}
+		}
 		i, ok := runSelect(title, []selectItem{
 			{"Show client link", ""},
 			{"Show QR code", ""},
@@ -194,9 +200,10 @@ func (s *menuSession) inboundActions(in *emxv1.InboundInfo) {
 			{"Duplicate", ""},
 			{"Edit JSON", ""},
 			{"Remove", ""},
+			toggle,
 			{"← Back", ""},
 		})
-		if !ok || i == 7 {
+		if !ok || i == 8 {
 			return
 		}
 		switch i {
@@ -235,6 +242,21 @@ func (s *menuSession) inboundActions(in *emxv1.InboundInfo) {
 			}
 		case 5:
 			s.editConfig("inbound", in.Id, isCaddyInboundInfo(in))
+		case 7:
+			ctx, cancel := call()
+			reply, err := s.c.InboundSetEnabled(ctx, &emxv1.SetEnabledRequest{Id: in.Id, Enabled: !in.Enabled})
+			cancel()
+			if err != nil {
+				notify("error: %v", err)
+				break
+			}
+			in.Enabled = reply.Inbound.Enabled
+			notify("%s %s", map[bool]string{true: "enabled", false: "disabled"}[in.Enabled], in.Name)
+			if isCaddyInboundInfo(in) {
+				if err := maybeApplyCaddy(s.cmd); err != nil {
+					notify("Caddy apply failed: %v", err)
+				}
+			}
 		case 6:
 			if confirm("Remove inbound " + in.Name + "?") {
 				ctx, cancel := call()

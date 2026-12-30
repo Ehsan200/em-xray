@@ -81,8 +81,17 @@ func (s *Server) ImportConfig(ctx context.Context, req *emxv1.ImportRequest) (*e
 			}
 		}
 		in.ID, in.CreatedAt, in.UpdatedAt = 0, time.Time{}, time.Time{}
+		// The enabled columns default to true, so an insert stores a disabled
+		// row as enabled: switch it back off, or a restore would reopen a
+		// listener (or revive an entry / subscription) the backup had off.
+		off := !in.Enabled
 		if err := s.store.CreateInbound(&in); err != nil {
 			return nil, fmt.Errorf("import inbound %q: %w", in.Name, err)
+		}
+		if off {
+			if err := s.store.SetInboundEnabled(in.ID, false); err != nil {
+				return nil, fmt.Errorf("import inbound %q: %w", in.Name, err)
+			}
 		}
 		reply.Inbounds++
 	}
@@ -94,8 +103,14 @@ func (s *Server) ImportConfig(ctx context.Context, req *emxv1.ImportRequest) (*e
 			}
 		}
 		e.ID, e.CreatedAt, e.UpdatedAt = 0, time.Time{}, time.Time{}
+		off := !e.Enabled
 		if err := s.store.CreateEntry(&e); err != nil {
 			return nil, fmt.Errorf("import entry %q: %w", e.Name, err)
+		}
+		if off {
+			if err := s.store.SetEntryEnabled(e.ID, false); err != nil {
+				return nil, fmt.Errorf("import entry %q: %w", e.Name, err)
+			}
 		}
 		reply.Entries++
 	}
@@ -107,8 +122,14 @@ func (s *Server) ImportConfig(ctx context.Context, req *emxv1.ImportRequest) (*e
 			}
 		}
 		sub.ID, sub.CreatedAt, sub.UpdatedAt = 0, time.Time{}, time.Time{}
+		off := !sub.Enabled
 		if err := s.store.CreateSubscription(&sub); err != nil {
 			return nil, fmt.Errorf("import subscription %q: %w", sub.Name, err)
+		}
+		if off {
+			if err := s.store.SetSubEnabled(sub.ID, false); err != nil {
+				return nil, fmt.Errorf("import subscription %q: %w", sub.Name, err)
+			}
 		}
 		reply.Subs++
 	}
@@ -117,6 +138,8 @@ func (s *Server) ImportConfig(ctx context.Context, req *emxv1.ImportRequest) (*e
 		return reply, fmt.Errorf("imported, but reconcile failed: %w", err)
 	}
 	// Fetch nodes for freshly-imported subscriptions in the background.
-	go s.fetcher.RefreshAll(context.Background())
+	if reply.Subs > 0 {
+		go s.fetcher.RefreshAll(context.Background())
+	}
 	return reply, nil
 }

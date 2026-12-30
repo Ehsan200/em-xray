@@ -523,6 +523,27 @@ func (s *Server) InboundRemove(ctx context.Context, req *emxv1.IdRequest) (*emxv
 	return &emxv1.Empty{}, s.sup.Reconcile()
 }
 
+// InboundSetEnabled turns an inbound off without removing it, or back on. A
+// disabled inbound keeps everything — port, keys, users, target — so its
+// client links work again unchanged once it is enabled; xray just doesn't
+// serve it meanwhile.
+func (s *Server) InboundSetEnabled(ctx context.Context, req *emxv1.SetEnabledRequest) (*emxv1.InboundReply, error) {
+	in, err := s.store.GetInbound(uint(req.Id))
+	if err != nil {
+		return nil, err
+	}
+	if in.Enabled != req.Enabled {
+		if err := s.store.SetInboundEnabled(in.ID, req.Enabled); err != nil {
+			return nil, err
+		}
+		in.Enabled = req.Enabled
+		if err := s.sup.Reconcile(); err != nil {
+			return nil, fmt.Errorf("saved, but reconcile failed: %w", err)
+		}
+	}
+	return &emxv1.InboundReply{Inbound: s.inboundInfo(*in)}, nil
+}
+
 func (s *Server) InboundDuplicate(ctx context.Context, req *emxv1.DuplicateRequest) (*emxv1.InboundReply, error) {
 	dup, err := s.store.DuplicateInbound(uint(req.Id), req.NewName)
 	if err != nil {

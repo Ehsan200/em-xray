@@ -247,7 +247,8 @@ second uplink, a VPN tunnel such as `wg0` — instead of the default route: xray
 that device (`SO_BINDTODEVICE` on Linux), so the exit IP is that interface's. Like `direct` it
 egresses from this box, just by another door. DNS lookups for domain targets still use the system
 resolver. `emx in interfaces` lists what this server has; the interface must exist when the target
-is set. Change any inbound's target live with `emx in target <id> <target>` or TUI → inbound →
+is set. Change any inbound's target live with `emx in disable <id> | enable <id>           stop serving without removing (port, keys, users kept)
+emx in target <id> <target>` or TUI → inbound →
 "Change target" (which also offers a network-interface picker); no restart, existing connections
 finish on the old path.
 
