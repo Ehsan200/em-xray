@@ -181,7 +181,7 @@ func (s *menuSession) pickEntry() *emxv1.EntryInfo {
 		}
 	}
 	if len(entries) == 0 {
-		notify("no entries yet: add one under Entries")
+		notify("%s", noRouteEntries(len(reply.Entries)))
 		return nil
 	}
 	i, ok := runSelect("Which entry?", append(items, selectItem{"← Back", ""}))
@@ -189,6 +189,15 @@ func (s *menuSession) pickEntry() *emxv1.EntryInfo {
 		return nil
 	}
 	return entries[i]
+}
+
+// noRouteEntries explains why there is no entry to choose, given how many
+// masters there are.
+func noRouteEntries(masters int) string {
+	if masters == 0 {
+		return "no entries yet: add one under Entries"
+	}
+	return fmt.Sprintf("all %d entries here are masters: their pool's nodes dial the server, not this box, so there is no route to compare", masters)
 }
 
 // pickWays asks which ways out to compare and connects the VPNs among them.

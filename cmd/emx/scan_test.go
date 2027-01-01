@@ -200,3 +200,12 @@ func (d *routeDaemon) Test(ctx context.Context, req *emxv1.TestRequest, o ...grp
 	}
 	return d.scanDaemon.Test(ctx, req, o...)
 }
+
+func TestNoRouteEntries(t *testing.T) {
+	if got := noRouteEntries(0); !strings.Contains(got, "no entries yet") {
+		t.Error(got)
+	}
+	if got := noRouteEntries(5); strings.Contains(got, "no entries yet") || !strings.Contains(got, "5 entries here are masters") {
+		t.Error(got)
+	}
+}
