@@ -61,6 +61,8 @@ func runMenu(cmd *cobra.Command, section string) error {
 		s.entriesMenu()
 	case "caddy":
 		s.caddyMenu()
+	case "vpn":
+		s.vpnMenu()
 	}
 	return nil
 }
@@ -68,6 +70,7 @@ func runMenu(cmd *cobra.Command, section string) error {
 func (s *menuSession) mainMenu() {
 	for {
 		i, ok := runSelect("em-xray", []selectItem{
+			{"⚡ Find the best route", "compare VPNs, clean Cloudflare IPs and a fake SNI for an entry, then switch"},
 			{"Inbounds", "server listeners you expose"},
 			{"Subscriptions", "node pools for masters"},
 			{"Entries", "outbounds & masters"},
@@ -75,14 +78,17 @@ func (s *menuSession) mainMenu() {
 			{"Pool health", "per-node timeline: flaps, uptime, pick losses"},
 			{"Templates", "view built-in inbound presets"},
 			{"Caddy", "HTTPS frontend for XHTTP domains"},
+			{"VPNs", "start, stop and watch this server's VPN tunnels"},
 			{"Status", "daemon & xray health"},
 			{"Restart", "cycle xray or the whole daemon"},
 			{"Quit", ""},
 		})
-		if !ok || i == 9 {
+		if !ok || i == 11 {
 			return
 		}
-		switch i {
+		switch i - 1 {
+		case -1:
+			s.bestRoute(nil)
 		case 0:
 			s.inboundsMenu()
 		case 1:
@@ -98,8 +104,10 @@ func (s *menuSession) mainMenu() {
 		case 6:
 			s.caddyMenu()
 		case 7:
-			s.statusView()
+			s.vpnMenu()
 		case 8:
+			s.statusView()
+		case 9:
 			if s.restartMenu() {
 				return // the daemon was restarted — this connection is dead
 			}
@@ -554,6 +562,14 @@ func (s *menuSession) pickTarget() string {
 			}
 		}
 	}
+	vctx, vcancel := call()
+	if vpns, err := s.c.VpnList(vctx, &emxv1.Empty{}); err == nil {
+		for _, v := range vpns.Vpns {
+			items = append(items, selectItem{label: "vpn:" + v.Name, desc: "out through this VPN · " + vpnState(v)})
+			targets = append(targets, "vpn:"+v.Name)
+		}
+	}
+	vcancel()
 	items = append(items, selectItem{label: "Network interface…", desc: "leave by a chosen interface (second uplink, VPN tunnel)"})
 	i, ok := runSelect("Egress target", items)
 	if !ok {
@@ -1016,9 +1032,12 @@ func (s *menuSession) entryActions(e *emxv1.EntryInfo) {
 		{"Test", "measure real latency through this outbound"},
 		{"Rename", ""}, {"Duplicate", ""}, {"Edit JSON", ""}, {"Remove", ""},
 		{"Toggle mux", muxDesc}, {"Dialer", dialerDesc(e)},
-		{"Show link", e.ShareLinkNote}, {"Show QR code", ""}, {"← Back", ""},
+		{"Show link", e.ShareLinkNote}, {"Show QR code", ""},
+		{"⚡ Find the best route", "compare VPNs, clean Cloudflare IPs and a fake SNI, then switch"},
+		{"Leaves by", viaLabel(e.Via)}, {"Fake SNI", spoofLabel(e.Spoof)},
+		{"← Back", ""},
 	})
-	if !ok || i == 9 {
+	if !ok || i == 12 {
 		return
 	}
 	switch i {
@@ -1087,6 +1106,23 @@ func (s *menuSession) entryActions(e *emxv1.EntryInfo) {
 			fmt.Println("\n" + e.ShareLink + "\n")
 		default:
 			fmt.Printf("\n%s\n\n%s\n%s\n", e.Name, renderQR(e.ShareLink), e.ShareLink)
+		}
+	case 9:
+		s.bestRoute(e)
+	case 10:
+		s.entryVia(e)
+	case 11:
+		sni, ok := runInput("Domain to show the network first (none = off)", e.Spoof)
+		if !ok || sni == "" {
+			return
+		}
+		ctx, cancel := call()
+		reply, err := s.c.EntrySetSpoof(ctx, &emxv1.EntrySpoofRequest{Id: e.Id, Sni: sni})
+		cancel()
+		if err != nil {
+			notify("error: %v", err)
+		} else {
+			notify("%s: fake SNI %s", e.Name, spoofLabel(reply.Entry.Spoof))
 		}
 	}
 }

@@ -40,7 +40,9 @@ func (s *Server) XrayRestart(ctx context.Context, _ *emxv1.Empty) (*emxv1.XrayRe
 // session, since a second one on its key would cut it off. Latencies
 // for subscription nodes are persisted so the node views can show them.
 func (s *Server) Test(ctx context.Context, req *emxv1.TestRequest) (*emxv1.TestReply, error) {
-	items, subID, err := s.testItems(req)
+	relays := newSpoofRelays(s.sup.log, true)
+	defer relays.Close()
+	items, subID, err := s.testItems(req, relays)
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +61,12 @@ func (s *Server) Test(ctx context.Context, req *emxv1.TestRequest) (*emxv1.TestR
 	}
 	if req.TimeoutSec > 0 {
 		opts.Timeout = time.Duration(req.TimeoutSec) * time.Second
+	}
+	if len(req.Addresses) > 0 {
+		opts.Parallel = probeAddressesParallel
+	}
+	if req.Download && req.Url == "" {
+		opts.URL, opts.MinBytes = ChainProbeURL, chainProbeBytes
 	}
 
 	results := s.sup.probeItems(ctx, items, opts)
@@ -81,18 +89,30 @@ func (s *Server) Test(ctx context.Context, req *emxv1.TestRequest) (*emxv1.TestR
 
 // testItems resolves a TestRequest into the configs to probe. subID is non-zero
 // when the items are subscription nodes (so their latency can be persisted).
-func (s *Server) testItems(req *emxv1.TestRequest) ([]xray.ProbeItem, uint, error) {
+func (s *Server) testItems(req *emxv1.TestRequest, relays *spoofRelays) ([]xray.ProbeItem, uint, error) {
 	switch req.Kind {
 	case TestKindEntry:
 		e, err := s.store.GetEntry(uint(req.Id))
 		if err != nil {
 			return nil, 0, err
 		}
+		if len(req.Addresses) > 0 {
+			items, err := s.addressItems(e, req.Addresses, req.Via, req.Spoof, relays)
+			return items, 0, err
+		}
+		ob, err := s.dialable("", *e, relays)
+		if err != nil {
+			return nil, 0, err
+		}
+		e.Outbound = ob
 		return []xray.ProbeItem{{ID: e.ID, Name: e.Name, Outbound: e.Outbound}}, 0, nil
 
 	case TestKindEntries, "":
 		entries, err := s.store.ListEntries()
 		if err != nil {
+			return nil, 0, err
+		}
+		if entries, err = bindEntries(entries, s.sup.egress, relays); err != nil {
 			return nil, 0, err
 		}
 		var items []xray.ProbeItem
@@ -131,4 +151,63 @@ func (s *Server) testItems(req *emxv1.TestRequest) ([]xray.ProbeItem, uint, erro
 	default:
 		return nil, 0, fmt.Errorf("unknown test kind %q (want entry|entries|sub|node)", req.Kind)
 	}
+}
+
+// maxTestAddresses bounds one address test, which must fit the RPC deadline.
+const maxTestAddresses = 200
+
+// probeAddressesParallel: an address test is one tiny request per address, most
+// of the time spent waiting, so a whole batch can run at once.
+const probeAddressesParallel = 64
+
+// dialable is an entry's outbound as the live config would have it. Its way
+// out must be up.
+func (s *Server) dialable(key string, e xray.XrayEntry, relays *spoofRelays) (string, error) {
+	ob, up, err := bindEntry(key, e, s.sup.egress, relays)
+	if err == nil && !up {
+		err = fmt.Errorf("its way out, %s, is down", e.Via)
+	}
+	if err != nil {
+		return "", fmt.Errorf("entry %q: %w", e.Name, err)
+	}
+	return ob, nil
+}
+
+// addressItems is the entry once per address, each named after its address.
+func (s *Server) addressItems(e *xray.XrayEntry, addrs []string, via, fake string, relays *spoofRelays) ([]xray.ProbeItem, error) {
+	if len(addrs) > maxTestAddresses {
+		return nil, fmt.Errorf("%d addresses is too many for one test (max %d)", len(addrs), maxTestAddresses)
+	}
+	if e.IsMaster() {
+		return nil, fmt.Errorf("entry %q has a dialer: pool nodes dial its server, so a test from this box says nothing about it", e.Name)
+	}
+	if via == "" {
+		via = e.Via
+	}
+	own, _, _ := xray.OutboundEndpoint(e.Outbound)
+	try := *e
+	var err error
+	if try.Via, err = s.checkVia(*e, via); err != nil {
+		return nil, err
+	}
+	if fake != "" {
+		if try.Spoof, err = checkSpoof(*e, fake); err != nil {
+			return nil, err
+		}
+	}
+	items := make([]xray.ProbeItem, 0, len(addrs))
+	for _, a := range addrs {
+		try.Outbound = e.Outbound
+		if a != own { // its own address needs no CDN
+			if try.Outbound, err = xray.WithEdgeAddress(e.Outbound, a); err != nil {
+				return nil, fmt.Errorf("entry %q: %w", e.Name, err)
+			}
+		}
+		ob, err := s.dialable(a, try, relays)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, xray.ProbeItem{Name: a, Outbound: ob})
+	}
+	return items, nil
 }

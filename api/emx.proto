@@ -31,6 +31,9 @@ service Daemon {
   rpc EntryDuplicate(DuplicateRequest) returns (EntryReply);
   rpc EntryGetConfig(IdRequest) returns (ConfigReply);     // raw outbound JSON
   rpc EntrySetConfig(SetConfigRequest) returns (EntryReply);
+  rpc EntrySetAddress(EntryAddressRequest) returns (EntryReply); // switch a CDN-fronted entry to another edge address
+  rpc EntrySetSpoof(EntrySpoofRequest) returns (EntryReply);     // show the network a fake SNI first
+  rpc EntrySetVia(EntryViaRequest) returns (EntryReply);         // reach its server through a VPN or interface
   rpc EntrySetMux(SetEnabledRequest) returns (EntryReply);  // per-entry mux.cool opt-in
   rpc EntrySetDialer(EntryDialerRequest) returns (EntryReply); // set/clear a master's dialer refs
   rpc EntryBulkDialer(EntryBulkDialerRequest) returns (EntryListReply); // several at once, one apply
@@ -45,6 +48,14 @@ service Daemon {
   rpc InboundSetEnabled(SetEnabledRequest) returns (InboundReply); // off = not served, config kept
   rpc InboundSetTarget(InboundTargetRequest) returns (InboundReply); // change where its traffic egresses
   rpc Interfaces(Empty) returns (InterfacesReply);                   // this server's network interfaces (iface: targets)
+
+  // VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
+  rpc VpnList(Empty) returns (VpnListReply);
+  rpc VpnCandidates(Empty) returns (VpnCandidatesReply); // configured here, not added yet
+  rpc VpnAdd(VpnAddRequest) returns (VpnInfo);
+  rpc VpnRemove(VpnNameRequest) returns (Empty);          // forget it and undo emx's changes to its config
+  rpc VpnSetPassword(VpnPasswordRequest) returns (Empty); // openconnect only
+  rpc VpnControl(VpnControlRequest) returns (VpnInfo);    // start | stop | restart, waits for the result
 
   // Multi-user: extra clients on an inbound with per-user traffic + byte caps.
   rpc InboundUserAdd(InboundUserAddRequest) returns (InboundUserReply);
@@ -97,6 +108,12 @@ message TestRequest {
   string fingerprint = 3; // kind=node: which node of the subscription
   int32 timeout_sec = 4;  // per-probe timeout; 0 => 10s
   string url = 5;         // probe URL; "" => the observatory default
+  // kind=entry: test the entry once per address here, as if its server address
+  // were that one (CDN edge addresses); results are named after the address.
+  repeated string addresses = 6;
+  string via = 7;         // with addresses: reach them by vpn:NAME or iface:NAME; "" => the entry's own way
+  string spoof = 9;       // with addresses: show this fake SNI; "" => the entry's own setting
+  bool download = 8;      // download 64 KB over HTTPS: a throttled path still passes a tiny request
 }
 message TestResult {
   uint32 id = 1;          // entry id (0 for subscription nodes)
@@ -119,6 +136,26 @@ message SubOptionsRequest {
 message RenameRequest {
   uint32 id = 1;
   string new_name = 2;
+}
+
+// EntryAddressRequest moves a CDN-fronted entry to another edge address of the
+// same CDN, keeping its SNI and Host.
+message EntryAddressRequest {
+  uint32 id = 1;
+  string address = 2;
+  string via = 3; // also reach it by vpn:NAME or iface:NAME from now on; "" => leave as is
+  string spoof = 4; // also show this fake SNI from now on, or "none"; "" => leave as is
+}
+
+message EntrySpoofRequest {
+  uint32 id = 1;
+  string sni = 2; // a domain the network allows | none
+}
+
+// EntryViaRequest chooses how this box reaches an entry's server.
+message EntryViaRequest {
+  uint32 id = 1;
+  string via = 2; // vpn:NAME | iface:NAME | none
 }
 
 message SetEnabledRequest {
@@ -413,6 +450,8 @@ message EntryInfo {
   string protocol = 8;   // outbound protocol (vless, wireguard, …)
   string share_link = 9;       // link rebuilt from the outbound ("" = none)
   string share_link_note = 10; // why there is no share link
+  string spoof = 12;           // fake SNI shown ahead of the real one, "" = none
+  string via = 11;             // vpn:NAME | iface:NAME, "" = default route
 }
 message EntryReply { EntryInfo entry = 1; }
 message EntryListReply { repeated EntryInfo entries = 1; }
@@ -450,6 +489,44 @@ message InboundReply { InboundInfo inbound = 1; }
 message InboundTargetRequest {
   uint32 id = 1;
   string target = 2; // master:NAME | xray:NAME | iface:NAME | direct
+}
+
+message VpnInfo {
+  string name = 1;
+  string kind = 2;      // l2tp | openvpn | openconnect
+  string detail = 3;    // what it drives: ipsec conn + lac, or the systemd unit
+  bool want_up = 4;     // emx keeps it connected
+  string state = 5;     // connected | connecting | retrying | stopped
+  string iface = 6;     // while connected
+  string addr = 7;
+  int64 since = 8;      // unix: when emx saw it connect
+  string error = 9;     // last failure, "" once connected
+  int32 retry_sec = 10; // state=retrying: seconds to the next attempt
+  bool default_route = 11; // the server's own traffic leaves by it (connected outside emx)
+}
+message VpnListReply { repeated VpnInfo vpns = 1; }
+message VpnCandidate {
+  string name = 1;
+  string kind = 2;
+  string detail = 3;
+  string note = 4;
+}
+message VpnCandidatesReply { repeated VpnCandidate candidates = 1; }
+message VpnAddRequest {
+  string name = 1; // "" => the candidate's name
+  string from = 2; // candidate name; "" => name, or the only candidate
+  string openconnect = 3; // instead: path of an openconnect config file
+  string password = 4;    // with openconnect; "" => the config needs none
+}
+message VpnPasswordRequest {
+  string name = 1;
+  string password = 2; // "" => none
+}
+message VpnNameRequest { string name = 1; }
+message VpnControlRequest {
+  string name = 1;
+  string action = 2;  // start | stop | restart
+  bool services = 3;  // restart: the daemons behind it too (strongSwan, xl2tpd)
 }
 
 message NetInterface {

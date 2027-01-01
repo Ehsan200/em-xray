@@ -134,6 +134,12 @@ type XrayEntry struct {
 	Outbound string `gorm:"not null"` // raw outbound JSON
 	Enabled  bool   `gorm:"default:true"`
 	Dialer   string // "" = normal; else comma-sep typed refs: xray:N,xraysub:N,proxy:N
+	// Via is how this box reaches the entry's server: "vpn:NAME" or
+	// "iface:NAME", "" = the default route. Blocked while that is missing.
+	Via string
+	// Spoof is the server name shown to the network ahead of the real one
+	// (internal/spoof), "" = none.
+	Spoof string
 	// Mux opts the entry's outbound into xray mux.cool where MuxSupport allows
 	// (see mux.go); ignored elsewhere.
 	Mux       bool
@@ -192,7 +198,7 @@ type Inbound struct {
 	// port is Port. Auto-detected/overridable; may be a placeholder.
 	PublicHost string
 
-	// Target egress: "master:NAME" | "xray:NAME" | "iface:NAME" | "direct".
+	// Target egress: "master:NAME" | "xray:NAME" | "vpn:NAME" | "iface:NAME" | "direct".
 	// iface leaves this box out of the named network interface (a second
 	// uplink, a VPN tunnel like wg0) instead of the default route.
 	Target string `gorm:"not null"`
@@ -229,6 +235,7 @@ const (
 	KindMaster   = "master"
 	KindXray     = "xray"
 	KindIface    = "iface"
+	KindVPN      = "vpn"
 )
 
 // ifaceNameRe matches a network interface name (Linux caps them at 15 bytes).
@@ -243,10 +250,10 @@ func ParseTarget(t string) (kind, name string, err error) {
 	}
 	k, n, ok := strings.Cut(t, ":")
 	if !ok || n == "" {
-		return "", "", fmt.Errorf("bad target %q (want master:NAME | xray:NAME | iface:NAME | direct)", t)
+		return "", "", fmt.Errorf("bad target %q (want master:NAME | xray:NAME | vpn:NAME | iface:NAME | direct)", t)
 	}
 	switch k {
-	case KindMaster, KindXray:
+	case KindMaster, KindXray, KindVPN:
 		return k, n, nil
 	case KindIface:
 		if !ifaceNameRe.MatchString(n) {

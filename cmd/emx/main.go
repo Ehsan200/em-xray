@@ -64,6 +64,8 @@ func rootCmd() *cobra.Command {
 		templateCmd(),
 		entryCmd(),
 		warpCmd(),
+		scanCmd(),
+		vpnCmd(),
 		inboundCmd(),
 		subCmd(),
 		winnerCmd(),

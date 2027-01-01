@@ -37,6 +37,9 @@ const (
 	Daemon_EntryDuplicate_FullMethodName        = "/emx.v1.Daemon/EntryDuplicate"
 	Daemon_EntryGetConfig_FullMethodName        = "/emx.v1.Daemon/EntryGetConfig"
 	Daemon_EntrySetConfig_FullMethodName        = "/emx.v1.Daemon/EntrySetConfig"
+	Daemon_EntrySetAddress_FullMethodName       = "/emx.v1.Daemon/EntrySetAddress"
+	Daemon_EntrySetSpoof_FullMethodName         = "/emx.v1.Daemon/EntrySetSpoof"
+	Daemon_EntrySetVia_FullMethodName           = "/emx.v1.Daemon/EntrySetVia"
 	Daemon_EntrySetMux_FullMethodName           = "/emx.v1.Daemon/EntrySetMux"
 	Daemon_EntrySetDialer_FullMethodName        = "/emx.v1.Daemon/EntrySetDialer"
 	Daemon_EntryBulkDialer_FullMethodName       = "/emx.v1.Daemon/EntryBulkDialer"
@@ -49,6 +52,12 @@ const (
 	Daemon_InboundSetEnabled_FullMethodName     = "/emx.v1.Daemon/InboundSetEnabled"
 	Daemon_InboundSetTarget_FullMethodName      = "/emx.v1.Daemon/InboundSetTarget"
 	Daemon_Interfaces_FullMethodName            = "/emx.v1.Daemon/Interfaces"
+	Daemon_VpnList_FullMethodName               = "/emx.v1.Daemon/VpnList"
+	Daemon_VpnCandidates_FullMethodName         = "/emx.v1.Daemon/VpnCandidates"
+	Daemon_VpnAdd_FullMethodName                = "/emx.v1.Daemon/VpnAdd"
+	Daemon_VpnRemove_FullMethodName             = "/emx.v1.Daemon/VpnRemove"
+	Daemon_VpnSetPassword_FullMethodName        = "/emx.v1.Daemon/VpnSetPassword"
+	Daemon_VpnControl_FullMethodName            = "/emx.v1.Daemon/VpnControl"
 	Daemon_InboundUserAdd_FullMethodName        = "/emx.v1.Daemon/InboundUserAdd"
 	Daemon_InboundUserList_FullMethodName       = "/emx.v1.Daemon/InboundUserList"
 	Daemon_InboundUserRemove_FullMethodName     = "/emx.v1.Daemon/InboundUserRemove"
@@ -100,6 +109,9 @@ type DaemonClient interface {
 	EntryDuplicate(ctx context.Context, in *DuplicateRequest, opts ...grpc.CallOption) (*EntryReply, error)
 	EntryGetConfig(ctx context.Context, in *IdRequest, opts ...grpc.CallOption) (*ConfigReply, error)
 	EntrySetConfig(ctx context.Context, in *SetConfigRequest, opts ...grpc.CallOption) (*EntryReply, error)
+	EntrySetAddress(ctx context.Context, in *EntryAddressRequest, opts ...grpc.CallOption) (*EntryReply, error)
+	EntrySetSpoof(ctx context.Context, in *EntrySpoofRequest, opts ...grpc.CallOption) (*EntryReply, error)
+	EntrySetVia(ctx context.Context, in *EntryViaRequest, opts ...grpc.CallOption) (*EntryReply, error)
 	EntrySetMux(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*EntryReply, error)
 	EntrySetDialer(ctx context.Context, in *EntryDialerRequest, opts ...grpc.CallOption) (*EntryReply, error)
 	EntryBulkDialer(ctx context.Context, in *EntryBulkDialerRequest, opts ...grpc.CallOption) (*EntryListReply, error)
@@ -113,6 +125,13 @@ type DaemonClient interface {
 	InboundSetEnabled(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	InboundSetTarget(ctx context.Context, in *InboundTargetRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	Interfaces(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*InterfacesReply, error)
+	// VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
+	VpnList(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VpnListReply, error)
+	VpnCandidates(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VpnCandidatesReply, error)
+	VpnAdd(ctx context.Context, in *VpnAddRequest, opts ...grpc.CallOption) (*VpnInfo, error)
+	VpnRemove(ctx context.Context, in *VpnNameRequest, opts ...grpc.CallOption) (*Empty, error)
+	VpnSetPassword(ctx context.Context, in *VpnPasswordRequest, opts ...grpc.CallOption) (*Empty, error)
+	VpnControl(ctx context.Context, in *VpnControlRequest, opts ...grpc.CallOption) (*VpnInfo, error)
 	// Multi-user: extra clients on an inbound with per-user traffic + byte caps.
 	InboundUserAdd(ctx context.Context, in *InboundUserAddRequest, opts ...grpc.CallOption) (*InboundUserReply, error)
 	InboundUserList(ctx context.Context, in *IdRequest, opts ...grpc.CallOption) (*InboundUserListReply, error)
@@ -332,6 +351,36 @@ func (c *daemonClient) EntrySetConfig(ctx context.Context, in *SetConfigRequest,
 	return out, nil
 }
 
+func (c *daemonClient) EntrySetAddress(ctx context.Context, in *EntryAddressRequest, opts ...grpc.CallOption) (*EntryReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EntryReply)
+	err := c.cc.Invoke(ctx, Daemon_EntrySetAddress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) EntrySetSpoof(ctx context.Context, in *EntrySpoofRequest, opts ...grpc.CallOption) (*EntryReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EntryReply)
+	err := c.cc.Invoke(ctx, Daemon_EntrySetSpoof_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) EntrySetVia(ctx context.Context, in *EntryViaRequest, opts ...grpc.CallOption) (*EntryReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EntryReply)
+	err := c.cc.Invoke(ctx, Daemon_EntrySetVia_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *daemonClient) EntrySetMux(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*EntryReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(EntryReply)
@@ -446,6 +495,66 @@ func (c *daemonClient) Interfaces(ctx context.Context, in *Empty, opts ...grpc.C
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(InterfacesReply)
 	err := c.cc.Invoke(ctx, Daemon_Interfaces_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) VpnList(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VpnListReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VpnListReply)
+	err := c.cc.Invoke(ctx, Daemon_VpnList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) VpnCandidates(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VpnCandidatesReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VpnCandidatesReply)
+	err := c.cc.Invoke(ctx, Daemon_VpnCandidates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) VpnAdd(ctx context.Context, in *VpnAddRequest, opts ...grpc.CallOption) (*VpnInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VpnInfo)
+	err := c.cc.Invoke(ctx, Daemon_VpnAdd_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) VpnRemove(ctx context.Context, in *VpnNameRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, Daemon_VpnRemove_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) VpnSetPassword(ctx context.Context, in *VpnPasswordRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, Daemon_VpnSetPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) VpnControl(ctx context.Context, in *VpnControlRequest, opts ...grpc.CallOption) (*VpnInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VpnInfo)
+	err := c.cc.Invoke(ctx, Daemon_VpnControl_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -690,6 +799,9 @@ type DaemonServer interface {
 	EntryDuplicate(context.Context, *DuplicateRequest) (*EntryReply, error)
 	EntryGetConfig(context.Context, *IdRequest) (*ConfigReply, error)
 	EntrySetConfig(context.Context, *SetConfigRequest) (*EntryReply, error)
+	EntrySetAddress(context.Context, *EntryAddressRequest) (*EntryReply, error)
+	EntrySetSpoof(context.Context, *EntrySpoofRequest) (*EntryReply, error)
+	EntrySetVia(context.Context, *EntryViaRequest) (*EntryReply, error)
 	EntrySetMux(context.Context, *SetEnabledRequest) (*EntryReply, error)
 	EntrySetDialer(context.Context, *EntryDialerRequest) (*EntryReply, error)
 	EntryBulkDialer(context.Context, *EntryBulkDialerRequest) (*EntryListReply, error)
@@ -703,6 +815,13 @@ type DaemonServer interface {
 	InboundSetEnabled(context.Context, *SetEnabledRequest) (*InboundReply, error)
 	InboundSetTarget(context.Context, *InboundTargetRequest) (*InboundReply, error)
 	Interfaces(context.Context, *Empty) (*InterfacesReply, error)
+	// VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
+	VpnList(context.Context, *Empty) (*VpnListReply, error)
+	VpnCandidates(context.Context, *Empty) (*VpnCandidatesReply, error)
+	VpnAdd(context.Context, *VpnAddRequest) (*VpnInfo, error)
+	VpnRemove(context.Context, *VpnNameRequest) (*Empty, error)
+	VpnSetPassword(context.Context, *VpnPasswordRequest) (*Empty, error)
+	VpnControl(context.Context, *VpnControlRequest) (*VpnInfo, error)
 	// Multi-user: extra clients on an inbound with per-user traffic + byte caps.
 	InboundUserAdd(context.Context, *InboundUserAddRequest) (*InboundUserReply, error)
 	InboundUserList(context.Context, *IdRequest) (*InboundUserListReply, error)
@@ -796,6 +915,15 @@ func (UnimplementedDaemonServer) EntryGetConfig(context.Context, *IdRequest) (*C
 func (UnimplementedDaemonServer) EntrySetConfig(context.Context, *SetConfigRequest) (*EntryReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method EntrySetConfig not implemented")
 }
+func (UnimplementedDaemonServer) EntrySetAddress(context.Context, *EntryAddressRequest) (*EntryReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method EntrySetAddress not implemented")
+}
+func (UnimplementedDaemonServer) EntrySetSpoof(context.Context, *EntrySpoofRequest) (*EntryReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method EntrySetSpoof not implemented")
+}
+func (UnimplementedDaemonServer) EntrySetVia(context.Context, *EntryViaRequest) (*EntryReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method EntrySetVia not implemented")
+}
 func (UnimplementedDaemonServer) EntrySetMux(context.Context, *SetEnabledRequest) (*EntryReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method EntrySetMux not implemented")
 }
@@ -831,6 +959,24 @@ func (UnimplementedDaemonServer) InboundSetTarget(context.Context, *InboundTarge
 }
 func (UnimplementedDaemonServer) Interfaces(context.Context, *Empty) (*InterfacesReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Interfaces not implemented")
+}
+func (UnimplementedDaemonServer) VpnList(context.Context, *Empty) (*VpnListReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method VpnList not implemented")
+}
+func (UnimplementedDaemonServer) VpnCandidates(context.Context, *Empty) (*VpnCandidatesReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method VpnCandidates not implemented")
+}
+func (UnimplementedDaemonServer) VpnAdd(context.Context, *VpnAddRequest) (*VpnInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method VpnAdd not implemented")
+}
+func (UnimplementedDaemonServer) VpnRemove(context.Context, *VpnNameRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method VpnRemove not implemented")
+}
+func (UnimplementedDaemonServer) VpnSetPassword(context.Context, *VpnPasswordRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method VpnSetPassword not implemented")
+}
+func (UnimplementedDaemonServer) VpnControl(context.Context, *VpnControlRequest) (*VpnInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method VpnControl not implemented")
 }
 func (UnimplementedDaemonServer) InboundUserAdd(context.Context, *InboundUserAddRequest) (*InboundUserReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method InboundUserAdd not implemented")
@@ -1240,6 +1386,60 @@ func _Daemon_EntrySetConfig_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Daemon_EntrySetAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EntryAddressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).EntrySetAddress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_EntrySetAddress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).EntrySetAddress(ctx, req.(*EntryAddressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_EntrySetSpoof_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EntrySpoofRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).EntrySetSpoof(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_EntrySetSpoof_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).EntrySetSpoof(ctx, req.(*EntrySpoofRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_EntrySetVia_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EntryViaRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).EntrySetVia(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_EntrySetVia_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).EntrySetVia(ctx, req.(*EntryViaRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Daemon_EntrySetMux_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetEnabledRequest)
 	if err := dec(in); err != nil {
@@ -1452,6 +1652,114 @@ func _Daemon_Interfaces_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DaemonServer).Interfaces(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_VpnList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).VpnList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_VpnList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).VpnList(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_VpnCandidates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).VpnCandidates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_VpnCandidates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).VpnCandidates(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_VpnAdd_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VpnAddRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).VpnAdd(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_VpnAdd_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).VpnAdd(ctx, req.(*VpnAddRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_VpnRemove_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VpnNameRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).VpnRemove(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_VpnRemove_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).VpnRemove(ctx, req.(*VpnNameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_VpnSetPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VpnPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).VpnSetPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_VpnSetPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).VpnSetPassword(ctx, req.(*VpnPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_VpnControl_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VpnControlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).VpnControl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_VpnControl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).VpnControl(ctx, req.(*VpnControlRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1914,6 +2222,18 @@ var Daemon_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Daemon_EntrySetConfig_Handler,
 		},
 		{
+			MethodName: "EntrySetAddress",
+			Handler:    _Daemon_EntrySetAddress_Handler,
+		},
+		{
+			MethodName: "EntrySetSpoof",
+			Handler:    _Daemon_EntrySetSpoof_Handler,
+		},
+		{
+			MethodName: "EntrySetVia",
+			Handler:    _Daemon_EntrySetVia_Handler,
+		},
+		{
 			MethodName: "EntrySetMux",
 			Handler:    _Daemon_EntrySetMux_Handler,
 		},
@@ -1960,6 +2280,30 @@ var Daemon_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Interfaces",
 			Handler:    _Daemon_Interfaces_Handler,
+		},
+		{
+			MethodName: "VpnList",
+			Handler:    _Daemon_VpnList_Handler,
+		},
+		{
+			MethodName: "VpnCandidates",
+			Handler:    _Daemon_VpnCandidates_Handler,
+		},
+		{
+			MethodName: "VpnAdd",
+			Handler:    _Daemon_VpnAdd_Handler,
+		},
+		{
+			MethodName: "VpnRemove",
+			Handler:    _Daemon_VpnRemove_Handler,
+		},
+		{
+			MethodName: "VpnSetPassword",
+			Handler:    _Daemon_VpnSetPassword_Handler,
+		},
+		{
+			MethodName: "VpnControl",
+			Handler:    _Daemon_VpnControl_Handler,
 		},
 		{
 			MethodName: "InboundUserAdd",

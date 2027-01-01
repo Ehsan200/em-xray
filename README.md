@@ -240,15 +240,16 @@ EMX_PROXY=tg EMX_PROXY_USER=alice EMX_PROXY_PASS=s3cret sudo -E emx update
 | **Node** | One pool member, ranked by the burst observatory's rolling pings. Never listens on a port. |
 | **Inbound** | A listener you expose, routed to a **Target**. |
 | **User** | An extra client on an inbound — own credential/link, own traffic, optional byte cap. |
-| **Target** | `master:NAME` (fastest node) · `xray:NAME` (one entry) · `iface:NAME` (out a chosen network interface) · `direct` (this server's IP). |
+| **Target** | `master:NAME` (fastest node) · `xray:NAME` (one entry) · `vpn:NAME` (out a VPN tunnel emx controls) · `iface:NAME` (out a chosen network interface) · `direct` (this server's IP). |
 
 `iface:NAME` sends an inbound's traffic straight out of one network interface of this server — a
 second uplink, a VPN tunnel such as `wg0` — instead of the default route: xray binds the sockets to
 that device (`SO_BINDTODEVICE` on Linux), so the exit IP is that interface's. Like `direct` it
 egresses from this box, just by another door. DNS lookups for domain targets still use the system
 resolver. `emx in interfaces` lists what this server has; the interface must exist when the target
-is set. Change any inbound's target live with `emx in disable <id> | enable <id>           stop serving without removing (port, keys, users kept)
-emx in target <id> <target>` or TUI → inbound →
+is set. If it disappears later, the inbound is blocked until it returns (emx checks every 2 seconds)
+instead of falling back to the default route. Change any inbound's target live with
+`emx in target <id> <target>` or TUI → inbound →
 "Change target" (which also offers a network-interface picker); no restart, existing connections
 finish on the old path.
 
@@ -283,7 +284,77 @@ emx entry dialer <id|ids|masters|all> [refs…] [--add R] [--rm R] [--clear]   s
 emx entry link <id|ids|masters|all> [--qr]   export share links (one per line)
 emx entry ls | rm <id> | rename <id> <name> | duplicate <id> [name] | edit <id>
 emx entry test [id]
+emx entry address <id> <ip> [--vpn NAME | --iface IF]    move a Cloudflare-fronted entry to another edge IP
+emx entry spoof <id> <[method:]domain|none>     show the network a fake SNI first
+emx entry via <id> <vpn:NAME|iface:NAME|none>   reach its server through a VPN or interface, live
+emx scan [entry-id] [--vpn NAME | --iface IF] [--ips FILE] [--per-24 N | --all] [--rate N] [--test N] [--download] [--spoof SNI] [--apply] [-o FILE]
 ```
+
+### Clean Cloudflare IPs
+
+Any Cloudflare edge address serves any site behind Cloudflare, but networks block or throttle many
+of them. `emx scan <entry-id>` finds the ones that work from this server:
+
+1. Connects to 3 random addresses in every /24 of Cloudflare's published ranges, on the entry's port
+   (about 18,000 addresses, 10 seconds at the default 2,000/s). `--all` tries all 1.5 million.
+2. Sends one tiny request through the entry via each of the 199 fastest that answered (`--test N`),
+   and via its current address for comparison. This drops addresses that connect but carry nothing.
+   `--download` tests with 64 KB instead: slower, but it also drops throttled ones.
+3. Measures the 5 best again on their own, ranks them, and offers to switch. `--apply` takes the best without asking.
+
+Only the address changes; SNI, Host, port and credentials stay. The entry must be ws, httpupgrade,
+xhttp or gRPC (not REALITY), and not a master: pool nodes dial a master's server, not this box.
+
+`--vpn office` scans and tests through that VPN, and the entry uses the VPN from then on when you
+switch, so the address is used on the path it was tested on. Without it the entry's own way out is
+scanned. `--iface ppp0` does the same by interface. `--ips FILE` takes IPs, CIDRs, `A-B` ranges or
+`masscan -oJ` output; `-o FILE` saves everything that answered in the masscan layout. masscan itself
+isn't needed: the scan uses ordinary connections, which work over VPN interfaces and without root.
+A high `--rate` can fill the connection-tracking table of a small server that is also carrying
+traffic. TUI: ⚡ Find the best route.
+
+### Fake SNI
+
+For networks that block sites by TLS server name (SNI). Ahead of every connection to the entry's
+server, emx sends one forged packet that names a site the network allows. The server drops it, so the
+entry works as before.
+
+```bash
+emx scan 3 --spoof www.example.com              # does it help here? compare with a plain scan
+emx entry spoof 3 www.example.com               # use it (none = off)
+emx scan 3 --vpn office --spoof www.example.com # combines with VPNs and clean IPs
+```
+
+The method says why the server drops the packet; write it before the domain, as in
+`ttl8:www.example.com`:
+
+| Method | The forged packet | |
+|---|---|---|
+| `auto` *(default)* | has an old timestamp and an unexpected TCP signature | looks valid to filters that follow the connection |
+| `ts` / `md5` | only the one or the other | for networks that drop packets with one of them; some servers read `md5` ones |
+| `ttlN` | travels only N hops | N must reach the filter but not the server |
+| `seq` | has an old sequence number | filters that check sequence numbers ignore it |
+
+None of this is certain: what works depends on the network and changes over time. It works for TLS and
+REALITY entries over tcp, ws, gRPC, httpupgrade or xhttp (not HTTP/3), over IPv4, and needs Linux with
+the daemon running as root. If the packet can't be sent the connection is dropped, so the real name
+never goes out alone. xray itself is unmodified: it connects to a relay in emx on this machine.
+
+### Finding the best route in the TUI
+
+`emx` → **⚡ Find the best route** does all of the above in one go. Choose an entry, tick the ways out to
+compare (the default route and any VPNs; stopped ones are connected), and optionally a domain for a
+fake SNI. emx scans and tests every combination, about 10 seconds each, shows them in one table,
+and switches the entry to the one you pick:
+
+```
+ROUTE              FAKE SNI         WORKING   BEST ADDRESS  TIME
+vpn:office         off              61 of 64  104.17.9.20   92ms
+vpn:lab            www.example.com  58 of 64  104.18.3.77   140ms
+the default route  off              none      timeout
+```
+
+Entries that aren't behind Cloudflare can be compared too, by their own address only.
 
 `emx entry link` rebuilds each entry's share link (vless/vmess/trojan/ss/hysteria2) from its
 current outbound, so edits made after adding it are included: `emx entry link all > links.txt`
@@ -311,12 +382,17 @@ entry's traffic history. A pool keeps its slot, node ranking and parked nodes ac
 and it applies live.
 
 ```
+emx vpn find                                VPNs configured on this server
+emx vpn add [name] [--from NAME] | ls | rm <name>
+emx vpn start | stop | restart <name>       restart --services: its daemons too
+
 emx warp add [name] [--inbound NAME [-t TEMPLATE]] [--license KEY] [--dialer REFS] [--proxy P]
 
 emx in add [name] [-t TEMPLATE] [--to TARGET] [--host H] [--port N]
                   [--domain D] [--path P] [--email E] [--xhttp-mode MODE]
 emx in ls [--links] | rm <id> | qr <id> | duplicate <id> [name] | edit <id>
-emx in target <id> <master:NAME|xray:NAME|iface:NAME|direct>   change egress, live
+emx in disable <id> | enable <id>           stop serving without removing (port, keys, users kept)
+emx in target <id> <master:NAME|xray:NAME|vpn:NAME|iface:NAME|direct>   change egress, live
 emx in interfaces                           network interfaces for iface: targets
 emx in user add <inbound-id> <name> [--cap 10GB]
 emx in user ls <inbound-id> | rm | enable | disable <user-id>
@@ -339,6 +415,43 @@ emx auto-strategy [--window 10m] [--flips N] [--flapping PCT] [--pick-loss N] [-
 ```
 
 Run any group without a subcommand on a terminal for its menu; on a pipe it prints help.
+
+### VPN tunnels
+
+emx runs VPNs as plain network interfaces, several at once, and sends chosen inbounds or entries out
+through them. The server's own traffic stays where it is. Supported: L2TP over IPsec (strongSwan +
+xl2tpd), OpenVPN systemd units, and Cisco AnyConnect through `openconnect`.
+
+```bash
+emx vpn find                                         # L2TP and OpenVPN configured on this server
+emx vpn add office                                   # control one of them (nothing connects yet)
+emx vpn add lab --openconnect /root/vpn.config       # AnyConnect: what you run as openconnect --config
+emx vpn start office                                 # connect, and keep connected
+emx in target 2 vpn:office                           # inbound 2 leaves by the VPN
+emx entry via 3 vpn:lab                              # entry 3's server is reached through the VPN
+emx scan 3 --vpn lab                                 # find a clean Cloudflare IP through the VPN
+```
+
+- **Only an interface.** VPNs like to take over the default route, which would cut off SSH and move
+  everything into the tunnel. emx starts each one without routes: `nodefaultroute` in the pppd options
+  file (L2TP), `--route-noexec` in a systemd drop-in (OpenVPN), and a network script that only sets
+  the address (openconnect, so its DNS servers are ignored too). `emx vpn rm` undoes these. A VPN that
+  was already connected with the default route is reconnected without it, and one that takes it anyway
+  is disconnected with an error.
+- **Stays up.** A started VPN is checked every 10 seconds and reconnected when it drops, with a delay
+  that grows from 10 seconds to 5 minutes. It also survives an emx restart. `emx vpn stop` ends that.
+- **Fails closed.** While a VPN is down, its inbounds and entries are blocked; they never use the
+  server's own IP. They follow the tunnel if it comes back under another name (`ppp0`, then `ppp1`).
+- **Restart.** `emx vpn restart office` reconnects. `--services` also restarts strongSwan and xl2tpd,
+  for when they are stuck; every other tunnel on them drops too.
+
+`emx vpn add --openconnect` asks for the password (or takes `--password-file`; leave it empty if the
+config needs none) and stores it in a file only root can read; `emx vpn password` changes it. Backups
+don't contain it. A refused login isn't retried, so the account isn't locked. VPNs that want a new
+one-time code for every connection can't reconnect on their own. Hysteria entries can't use a VPN:
+xray ignores the interface for them.
+
+It needs Linux and a daemon running as root. TUI: main menu → VPNs.
 
 ### Templates
 

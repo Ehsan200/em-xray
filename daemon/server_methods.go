@@ -10,6 +10,7 @@ import (
 
 	emxv1 "github.com/ehsan200/em-xray/api/emxv1"
 	"github.com/ehsan200/em-xray/core/xray"
+	"github.com/ehsan200/em-xray/internal/spoof"
 )
 
 // ---- templates -------------------------------------------------------------
@@ -127,6 +128,16 @@ func (s *Server) EntrySetConfig(ctx context.Context, req *emxv1.SetConfigRequest
 			return nil, fmt.Errorf("entry %q has a dialer: %w", e.Name, err)
 		}
 	}
+	if e.Via != "" {
+		if err := xray.CheckVia(req.Json); err != nil {
+			return nil, fmt.Errorf("entry %q leaves by %s: %w", e.Name, e.Via, err)
+		}
+	}
+	if e.Spoof != "" {
+		if err := xray.CheckSpoof(req.Json); err != nil {
+			return nil, fmt.Errorf("entry %q has a fake SNI: %w", e.Name, err)
+		}
+	}
 	e.Outbound = req.Json
 	if err := s.store.UpdateEntry(e); err != nil {
 		return nil, err
@@ -135,6 +146,96 @@ func (s *Server) EntrySetConfig(ctx context.Context, req *emxv1.SetConfigRequest
 		return nil, fmt.Errorf("saved, but reconcile failed (check your JSON): %w", err)
 	}
 	return &emxv1.EntryReply{Entry: entryInfo(*e)}, nil
+}
+
+// EntrySetAddress moves a CDN-fronted entry to another edge address, live.
+func (s *Server) EntrySetAddress(ctx context.Context, req *emxv1.EntryAddressRequest) (*emxv1.EntryReply, error) {
+	e, err := s.store.GetEntry(uint(req.Id))
+	if err != nil {
+		return nil, err
+	}
+	if own, _, _ := xray.OutboundEndpoint(e.Outbound); own != req.Address {
+		if e.Outbound, err = xray.WithEdgeAddress(e.Outbound, req.Address); err != nil {
+			return nil, fmt.Errorf("entry %q: %w", e.Name, err)
+		}
+	}
+	if req.Via != "" {
+		if e.Via, err = s.checkVia(*e, req.Via); err != nil {
+			return nil, err
+		}
+	}
+	if req.Spoof != "" {
+		if e.Spoof, err = checkSpoof(*e, req.Spoof); err != nil {
+			return nil, err
+		}
+	}
+	return s.saveEntry(e)
+}
+
+// EntrySetSpoof chooses the server name shown to the network ahead of an
+// entry's real one, live.
+func (s *Server) EntrySetSpoof(_ context.Context, req *emxv1.EntrySpoofRequest) (*emxv1.EntryReply, error) {
+	e, err := s.store.GetEntry(uint(req.Id))
+	if err != nil {
+		return nil, err
+	}
+	if e.Spoof, err = checkSpoof(*e, req.Sni); err != nil {
+		return nil, err
+	}
+	return s.saveEntry(e)
+}
+
+// checkSpoof validates an entry's fake SNI and returns its stored form.
+func checkSpoof(e xray.XrayEntry, sni string) (string, error) {
+	sni, err := xray.CanonicalSpoof(sni)
+	if err != nil || sni == "" {
+		return "", err
+	}
+	if e.IsMaster() {
+		return "", fmt.Errorf("entry %q has a dialer: pool nodes dial its server, not this box", e.Name)
+	}
+	if err := xray.CheckSpoof(e.Outbound); err != nil {
+		return "", fmt.Errorf("entry %q: %w", e.Name, err)
+	}
+	return sni, spoof.Supported()
+}
+
+// EntrySetVia chooses the VPN or interface this box reaches an entry's server
+// through, live.
+func (s *Server) EntrySetVia(_ context.Context, req *emxv1.EntryViaRequest) (*emxv1.EntryReply, error) {
+	e, err := s.store.GetEntry(uint(req.Id))
+	if err != nil {
+		return nil, err
+	}
+	if e.Via, err = s.checkVia(*e, req.Via); err != nil {
+		return nil, err
+	}
+	return s.saveEntry(e)
+}
+
+func (s *Server) saveEntry(e *xray.XrayEntry) (*emxv1.EntryReply, error) {
+	if err := s.store.UpdateEntry(e); err != nil {
+		return nil, err
+	}
+	if err := s.sup.Reconcile(); err != nil {
+		return nil, fmt.Errorf("saved, but reconcile failed: %w", err)
+	}
+	return &emxv1.EntryReply{Entry: entryInfo(*e)}, nil
+}
+
+// checkVia validates an entry's way out and returns its stored form.
+func (s *Server) checkVia(e xray.XrayEntry, via string) (string, error) {
+	via, err := xray.CanonicalVia(via)
+	if err != nil || via == "" {
+		return "", err
+	}
+	if e.IsMaster() {
+		return "", fmt.Errorf("entry %q has a dialer: pool nodes dial its server, not this box", e.Name)
+	}
+	if err := xray.CheckVia(e.Outbound); err != nil {
+		return "", fmt.Errorf("entry %q: %w", e.Name, err)
+	}
+	return s.checkTarget(via)
 }
 
 // EntrySetDialer replaces an entry's dialer refs. Several refs (subscriptions
@@ -282,7 +383,7 @@ func entryInfo(e xray.XrayEntry) *emxv1.EntryInfo {
 	info := &emxv1.EntryInfo{
 		Id: uint32(e.ID), Name: e.Name, Enabled: e.Enabled,
 		IsMaster: e.IsMaster(), Dialer: e.Dialer,
-		Mux: e.Mux, MuxNote: note, Protocol: ob.Protocol,
+		Mux: e.Mux, MuxNote: note, Protocol: ob.Protocol, Via: e.Via, Spoof: e.Spoof,
 	}
 	if link, err := xray.OutboundLink(e.Outbound, e.Name); err != nil {
 		info.ShareLinkNote = err.Error()

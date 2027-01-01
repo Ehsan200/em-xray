@@ -120,6 +120,9 @@ func Run(ctx context.Context) error {
 	// A successful subscription refresh live-syncs the dialer pool — never a restart.
 	fetcher := NewSubFetcher(store, logger, sup.SyncDialerMembers)
 
+	// Learn which VPN tunnels are already up before the first config needs them.
+	sup.vpn.refreshAll(ctx)
+
 	// Bring xray up to match current state (starts the child if any entry is
 	// routable). Node churn from the scheduler doesn't reconcile until masters
 	// exist (P5/P6), so onChange is nil for now.
@@ -137,6 +140,9 @@ func Run(ctx context.Context) error {
 	sup.StartNodeHealth(ctx)
 	sup.StartChainProbe(ctx)
 	sup.StartPathCheck(ctx)
+	// Keep VPN tunnels up, and follow interfaces as they come and go.
+	sup.vpn.Start(ctx)
+	sup.StartEgressWatch(ctx)
 	// Keep xray's logs from filling the disk (rolls past the configured cap).
 	NewLogRotator(store, p, logger).Start(ctx)
 

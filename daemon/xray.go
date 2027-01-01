@@ -22,10 +22,11 @@ import (
 // Reconcile regenerates config.json and (re)starts xray; later phases add
 // SyncDialerMembers for zero-restart member churn.
 type Supervisor struct {
-	store *xray.Store
-	paths paths.Paths
-	log   *log.Logger
-	wd    *Watchdog
+	relays *spoofRelays
+	store  *xray.Store
+	paths  paths.Paths
+	log    *log.Logger
+	wd     *Watchdog
 
 	mu              sync.Mutex
 	healthMu        sync.Mutex
@@ -81,6 +82,11 @@ type Supervisor struct {
 	// netFP fingerprints this box's addresses, to notice a network change.
 	netMu sync.Mutex
 	netFP string
+	// vpn runs the VPN tunnels vpn: targets leave by (vpn.go).
+	vpn *vpnManager
+	// egressSeen is the interface state the last generated config was built
+	// on (egress.go). Guarded by mu.
+	egressSeen string
 	// uplinkDown: the last health poll saw every node dead.
 	uplinkDown bool
 }
@@ -91,8 +97,9 @@ const (
 )
 
 func NewSupervisor(store *xray.Store, p paths.Paths, logger *log.Logger) *Supervisor {
-	s := &Supervisor{store: store, paths: p, log: logger, slotIdx: map[string]int{}, parker: newNodeParker(), picker: newNodePicker(), chain: newChainScores(), history: newNodeHistory(), auto: newAutoClassifier(), rejected: map[string]rejection{}}
+	s := &Supervisor{store: store, paths: p, log: logger, slotIdx: map[string]int{}, parker: newNodeParker(), picker: newNodePicker(), chain: newChainScores(), history: newNodeHistory(), auto: newAutoClassifier(), rejected: map[string]rejection{}, relays: newSpoofRelays(logger, false)}
 	s.wd = NewWatchdog(xrayCmdFactory(p, logger), logger)
+	s.vpn = newVPNManager(store, p.Data, logger, s.reconcileEgress)
 	return s
 }
 
@@ -183,6 +190,12 @@ func (s *Supervisor) reconcileOnceLocked() error {
 	// Generate, then have xray itself check the config before anything is
 	// applied (see validate.go). A refused pool member is left out and the
 	// config regenerated; anything else keeps the running config.
+	var egress func(kind, name string) xray.Egress
+	egress, s.egressSeen = s.egressState(inbounds, entries)
+	if entries, err = bindEntries(entries, egress, s.relays); err != nil {
+		return err
+	}
+	s.relays.keep(entries)
 	for attempt := 0; ; attempt++ {
 		slots, err := s.resolveDialerSlots(entries)
 		if err != nil {
@@ -195,6 +208,7 @@ func (s *Supervisor) reconcileOnceLocked() error {
 			ProbeInterval: strconv.Itoa(s.store.ProbeIntervalSec()) + "s",
 			ProbeURL:      s.probeURL,
 			DialerSource:  sockCutSupported,
+			Egress:        egress,
 		})
 		if err != nil {
 			s.setConfigError(err.Error())

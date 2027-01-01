@@ -30,7 +30,7 @@ func (s *Server) Interfaces(context.Context, *emxv1.Empty) (*emxv1.InterfacesRep
 }
 
 // checkTarget refuses a target that can't work before it is stored: an
-// interface this server doesn't have, or an entry that doesn't exist (a
+// interface this server doesn't have, or a VPN or entry that doesn't exist (a
 // master: target must name a master). Returns the canonical form.
 func (s *Server) checkTarget(target string) (string, error) {
 	canon, err := xray.CanonicalTarget(target)
@@ -49,6 +49,12 @@ func (s *Server) checkTarget(target string) (string, error) {
 			}
 			return "", fmt.Errorf("no network interface %q on this server (have: %s)", name, strings.Join(have, ", "))
 		}
+	case xray.KindVPN:
+		v, err := s.store.GetVPNByName(name)
+		if err != nil {
+			return "", fmt.Errorf("%w (see `emx vpn ls`)", err)
+		}
+		return xray.KindVPN + ":" + v.Name, nil
 	case xray.KindMaster, xray.KindXray:
 		e, err := s.store.GetEntryByName(name)
 		if err != nil {

@@ -22,7 +22,7 @@ func entryCmd() *cobra.Command {
 	}
 	c.AddCommand(entryAddCmd(), entryListCmd(), entryRemoveCmd(), entryRenameCmd(),
 		entryDuplicateCmd(), entryEditCmd(), entryTestCmd(), entryMuxCmd(), entryDialerCmd(),
-		entryLinkCmd())
+		entryLinkCmd(), entryAddressCmd(), entryViaCmd(), entrySpoofCmd())
 	return c
 }
 
@@ -218,13 +218,13 @@ func entryListCmd() *cobra.Command {
 				return err
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tNAME\tKIND\tENABLED\tMUX\tDIALER")
+			fmt.Fprintln(tw, "ID\tNAME\tKIND\tENABLED\tMUX\tDIALER\tVIA\tFAKE SNI")
 			for _, e := range reply.Entries {
 				kind := "entry"
 				if e.IsMaster {
 					kind = "master"
 				}
-				fmt.Fprintf(tw, "%d\t%s\t%s\t%v\t%s\t%s\n", e.Id, e.Name, kind, e.Enabled, muxLabel(e), e.Dialer)
+				fmt.Fprintf(tw, "%d\t%s\t%s\t%v\t%s\t%s\t%s\t%s\n", e.Id, e.Name, kind, e.Enabled, muxLabel(e), e.Dialer, e.Via, e.Spoof)
 			}
 			return tw.Flush()
 		},

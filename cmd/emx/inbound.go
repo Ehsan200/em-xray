@@ -29,7 +29,7 @@ func inboundCmd() *cobra.Command {
 // inboundTargetCmd points an inbound at a new egress, live.
 func inboundTargetCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "target <id> <master:NAME|xray:NAME|iface:NAME|direct>",
+		Use:     "target <id> <master:NAME|xray:NAME|vpn:NAME|iface:NAME|direct>",
 		Short:   "change where an inbound's traffic egresses (applies live)",
 		Aliases: []string{"set-target", "retarget"},
 		Args:    cobra.ExactArgs(2),
@@ -206,7 +206,7 @@ func inboundAddCmd() *cobra.Command {
 					return fmt.Errorf("name is required")
 				}
 				template = ask(in, out, "template", firstNonEmpty(template, "vless-reality"))
-				target = ask(in, out, "target (master:NAME | xray:NAME | iface:NAME | direct)", firstNonEmpty(target, "direct"))
+				target = ask(in, out, "target (master:NAME | xray:NAME | vpn:NAME | iface:NAME | direct)", firstNonEmpty(target, "direct"))
 				host = ask(in, out, "public host/IP for the client link (optional)", host)
 			}
 			if target == "" {
@@ -241,7 +241,7 @@ func inboundAddCmd() *cobra.Command {
 		},
 	}
 	c.Flags().StringVarP(&template, "template", "t", "", "template name (default vless-reality; see: emx template ls)")
-	c.Flags().StringVar(&target, "to", "", "egress target: master:NAME | xray:NAME | iface:NAME (a network interface, see `emx in interfaces`) | direct")
+	c.Flags().StringVar(&target, "to", "", "egress target: master:NAME | xray:NAME | vpn:NAME (see `emx vpn ls`) | iface:NAME (a network interface, see `emx in interfaces`) | direct")
 	c.Flags().StringVar(&host, "host", "", "public host/IP clients dial (for the share link)")
 	c.Flags().StringVar(&domain, "domain", "", "public domain for Caddy and the client link")
 	c.Flags().IntVar(&port, "port", 0, "listen port (0 = auto-assign)")

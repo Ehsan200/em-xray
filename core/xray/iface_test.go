@@ -77,3 +77,40 @@ func TestRenameEntryLeavesIfaceTargets(t *testing.T) {
 		t.Fatalf("target = %q, want iface:wg0 untouched", got.Target)
 	}
 }
+
+// A target whose interface is missing is blocked, and a known source address
+// is pinned so a failed bind can't fall back to the default route.
+func TestGenerateEgress(t *testing.T) {
+	ins := []Inbound{
+		{Name: "a", Enabled: true, Protocol: "socks", Port: 1001, Target: "vpn:office"},
+		{Name: "b", Enabled: true, Protocol: "socks", Port: 1002, Target: "iface:wg0"},
+	}
+	out := func(opts GenOptions) map[string]map[string]any {
+		b, err := Generate(nil, ins, nil, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]map[string]any{}
+		for _, o := range dig(t, om(t, b), "outbounds").([]any) {
+			ob := o.(map[string]any)
+			m[ob["tag"].(string)] = ob
+		}
+		return m
+	}
+	got := out(GenOptions{Egress: func(kind, name string) Egress {
+		if kind == KindVPN && name == "office" {
+			return Egress{Up: true, Iface: "ppp0", Source: "10.9.0.2"}
+		}
+		return Egress{}
+	}})
+	if ob := got["vpn-office"]; ob["protocol"] != "freedom" || ob["sendThrough"] != "10.9.0.2" ||
+		dig(t, ob, "streamSettings", "sockopt", "interface") != "ppp0" {
+		t.Errorf("vpn up: %v", ob)
+	}
+	if ob := got["iface-wg0"]; ob["protocol"] != "blackhole" {
+		t.Errorf("missing interface: %v", ob)
+	}
+	if ob := out(GenOptions{})["vpn-office"]; ob["protocol"] != "blackhole" {
+		t.Errorf("unresolved vpn: %v", ob)
+	}
+}

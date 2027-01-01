@@ -35,7 +35,7 @@ func Open(dsn string) (*Store, error) {
 			return nil, err
 		}
 	}
-	if err := db.AutoMigrate(&Subscription{}, &SubNode{}, &SubNodeOverride{}, &XrayEntry{}, &Inbound{}, &InboundUser{}, &TrafficBucket{}, &TrafficTotal{}, &Setting{}); err != nil {
+	if err := db.AutoMigrate(&Subscription{}, &SubNode{}, &SubNodeOverride{}, &XrayEntry{}, &Inbound{}, &InboundUser{}, &TrafficBucket{}, &TrafficTotal{}, &Setting{}, &VPN{}); err != nil {
 		return nil, err
 	}
 	return &Store{db: db}, nil
@@ -622,7 +622,7 @@ func (s *Store) DuplicateEntry(id uint, newName string) (*XrayEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	dup := &XrayEntry{Name: defaultCopyName(newName, src.Name), Outbound: src.Outbound, Enabled: src.Enabled, Dialer: src.Dialer, Mux: src.Mux}
+	dup := &XrayEntry{Name: defaultCopyName(newName, src.Name), Outbound: src.Outbound, Enabled: src.Enabled, Dialer: src.Dialer, Via: src.Via, Spoof: src.Spoof, Mux: src.Mux}
 	if err := s.CreateEntry(dup); err != nil {
 		return nil, err
 	}

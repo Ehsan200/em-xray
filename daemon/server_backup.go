@@ -21,6 +21,9 @@ type configBackup struct {
 	Inbounds      []xray.Inbound      `json:"inbounds"`
 	Entries       []xray.XrayEntry    `json:"entries"`
 	Subscriptions []xray.Subscription `json:"subscriptions"`
+	// VPNs only name tunnels configured on the box itself, so a restore adds
+	// missing ones (disconnected) and never removes or changes any.
+	VPNs []xray.VPN `json:"vpns,omitempty"`
 }
 
 // ExportConfig returns the full config as pretty JSON for backup.
@@ -37,9 +40,13 @@ func (s *Server) ExportConfig(ctx context.Context, _ *emxv1.Empty) (*emxv1.Confi
 	if err != nil {
 		return nil, err
 	}
+	vpns, err := s.store.ListVPNs()
+	if err != nil {
+		return nil, err
+	}
 	b := configBackup{
 		Version: backupVersion, ExportedAt: time.Now().UTC().Format(time.RFC3339),
-		Inbounds: ins, Entries: ents, Subscriptions: subs,
+		Inbounds: ins, Entries: ents, Subscriptions: subs, VPNs: vpns,
 	}
 	raw, err := json.MarshalIndent(b, "", "  ")
 	if err != nil {
@@ -66,6 +73,11 @@ func (s *Server) ImportConfig(ctx context.Context, req *emxv1.ImportRequest) (*e
 			}
 		}
 	}
+	for _, v := range b.VPNs {
+		if err := tunnelOf(v).Validate(); err != nil {
+			return nil, fmt.Errorf("vpn %q: %w", v.Name, err)
+		}
+	}
 	if req.Replace {
 		if err := s.store.DeleteAllConfig(); err != nil {
 			return nil, fmt.Errorf("wipe existing: %w", err)
@@ -73,6 +85,16 @@ func (s *Server) ImportConfig(ctx context.Context, req *emxv1.ImportRequest) (*e
 	}
 
 	reply := &emxv1.ImportReply{}
+	for _, v := range b.VPNs {
+		if _, err := s.store.GetVPNByName(v.Name); err == nil {
+			reply.Skipped = append(reply.Skipped, "vpn:"+v.Name)
+			continue
+		}
+		v.WantUp = false
+		if err := s.store.CreateVPN(&v); err != nil {
+			return nil, fmt.Errorf("import vpn %q: %w", v.Name, err)
+		}
+	}
 	for _, in := range b.Inbounds {
 		if !req.Replace {
 			if _, err := s.store.GetInboundByName(in.Name); err == nil {

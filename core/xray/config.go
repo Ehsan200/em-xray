@@ -20,6 +20,9 @@ type GenOptions struct {
 	// (DialerSourceAddr). Linux only: there every 127/8 address is local,
 	// while macOS has just 127.0.0.1 and the bind would fail.
 	DialerSource bool
+	// Egress resolves an iface: or vpn: target's interface. nil takes iface:
+	// targets at their word and blocks vpn: ones.
+	Egress func(kind, name string) Egress
 }
 
 // Generate builds the full xray config.json from entries (outbounds), inbounds
@@ -91,22 +94,27 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 		outbounds = append(outbounds, ob)
 		haveOut[tag] = true
 	}
-	// One interface-bound freedom outbound per interface an enabled inbound
-	// targets: xray binds its sockets to the device (SO_BINDTODEVICE on
-	// Linux), so the traffic leaves by that interface, not the default route.
+	// One interface-bound freedom outbound per interface or VPN an enabled
+	// inbound targets: xray binds its sockets to the device (SO_BINDTODEVICE
+	// on Linux), so the traffic leaves by that interface, not the default
+	// route. While the interface is missing the outbound is a blackhole.
 	for _, in := range ins {
 		if !in.Enabled {
 			continue
 		}
-		if kind, name, err := ParseTarget(in.Target); err == nil && kind == KindIface {
+		if kind, name, err := ParseTarget(in.Target); err == nil && (kind == KindIface || kind == KindVPN) {
 			tag := IfaceTag(name)
+			if kind == KindVPN {
+				tag = VPNTag(name)
+			}
 			if haveOut[tag] {
 				continue
 			}
-			outbounds = append(outbounds, map[string]any{
-				"tag": tag, "protocol": "freedom",
-				"streamSettings": map[string]any{"sockopt": map[string]any{"interface": name}},
-			})
+			e := Egress{Up: kind == KindIface, Iface: name}
+			if opts.Egress != nil {
+				e = opts.Egress(kind, name)
+			}
+			outbounds = append(outbounds, egressOutbound(tag, e))
 			haveOut[tag] = true
 		}
 	}
@@ -373,6 +381,8 @@ func outboundTagFor(target string) (string, error) {
 		return "out-" + sanitizeKey(name), nil
 	case KindIface:
 		return IfaceTag(name), nil
+	case KindVPN:
+		return VPNTag(name), nil
 	default:
 		return "", fmt.Errorf("unhandled target kind %q", kind)
 	}

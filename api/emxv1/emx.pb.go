@@ -86,12 +86,18 @@ func (x *XrayRestartReply) GetMessage() string {
 // by running a throwaway xray with a loopback socks inbound per config and
 // fetching url through it.
 type TestRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`                                // entry | entries | sub | node
-	Id            uint32                 `protobuf:"varint,2,opt,name=id,proto3" json:"id,omitempty"`                                   // entry id (kind=entry) or subscription id (kind=sub|node)
-	Fingerprint   string                 `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`                  // kind=node: which node of the subscription
-	TimeoutSec    int32                  `protobuf:"varint,4,opt,name=timeout_sec,json=timeoutSec,proto3" json:"timeout_sec,omitempty"` // per-probe timeout; 0 => 10s
-	Url           string                 `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`                                  // probe URL; "" => the observatory default
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Kind        string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`                                // entry | entries | sub | node
+	Id          uint32                 `protobuf:"varint,2,opt,name=id,proto3" json:"id,omitempty"`                                   // entry id (kind=entry) or subscription id (kind=sub|node)
+	Fingerprint string                 `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`                  // kind=node: which node of the subscription
+	TimeoutSec  int32                  `protobuf:"varint,4,opt,name=timeout_sec,json=timeoutSec,proto3" json:"timeout_sec,omitempty"` // per-probe timeout; 0 => 10s
+	Url         string                 `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`                                  // probe URL; "" => the observatory default
+	// kind=entry: test the entry once per address here, as if its server address
+	// were that one (CDN edge addresses); results are named after the address.
+	Addresses     []string `protobuf:"bytes,6,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	Via           string   `protobuf:"bytes,7,opt,name=via,proto3" json:"via,omitempty"`            // with addresses: reach them by vpn:NAME or iface:NAME; "" => the entry's own way
+	Spoof         string   `protobuf:"bytes,9,opt,name=spoof,proto3" json:"spoof,omitempty"`        // with addresses: show this fake SNI; "" => the entry's own setting
+	Download      bool     `protobuf:"varint,8,opt,name=download,proto3" json:"download,omitempty"` // download 64 KB over HTTPS: a throttled path still passes a tiny request
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -159,6 +165,34 @@ func (x *TestRequest) GetUrl() string {
 		return x.Url
 	}
 	return ""
+}
+
+func (x *TestRequest) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+func (x *TestRequest) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+func (x *TestRequest) GetSpoof() string {
+	if x != nil {
+		return x.Spoof
+	}
+	return ""
+}
+
+func (x *TestRequest) GetDownload() bool {
+	if x != nil {
+		return x.Download
+	}
+	return false
 }
 
 type TestResult struct {
@@ -410,6 +444,181 @@ func (x *RenameRequest) GetNewName() string {
 	return ""
 }
 
+// EntryAddressRequest moves a CDN-fronted entry to another edge address of the
+// same CDN, keeping its SNI and Host.
+type EntryAddressRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Address       string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	Via           string                 `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"`     // also reach it by vpn:NAME or iface:NAME from now on; "" => leave as is
+	Spoof         string                 `protobuf:"bytes,4,opt,name=spoof,proto3" json:"spoof,omitempty"` // also show this fake SNI from now on, or "none"; "" => leave as is
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryAddressRequest) Reset() {
+	*x = EntryAddressRequest{}
+	mi := &file_emx_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryAddressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryAddressRequest) ProtoMessage() {}
+
+func (x *EntryAddressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryAddressRequest.ProtoReflect.Descriptor instead.
+func (*EntryAddressRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *EntryAddressRequest) GetId() uint32 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *EntryAddressRequest) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *EntryAddressRequest) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+func (x *EntryAddressRequest) GetSpoof() string {
+	if x != nil {
+		return x.Spoof
+	}
+	return ""
+}
+
+type EntrySpoofRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Sni           string                 `protobuf:"bytes,2,opt,name=sni,proto3" json:"sni,omitempty"` // a domain the network allows | none
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntrySpoofRequest) Reset() {
+	*x = EntrySpoofRequest{}
+	mi := &file_emx_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntrySpoofRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntrySpoofRequest) ProtoMessage() {}
+
+func (x *EntrySpoofRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntrySpoofRequest.ProtoReflect.Descriptor instead.
+func (*EntrySpoofRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *EntrySpoofRequest) GetId() uint32 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *EntrySpoofRequest) GetSni() string {
+	if x != nil {
+		return x.Sni
+	}
+	return ""
+}
+
+// EntryViaRequest chooses how this box reaches an entry's server.
+type EntryViaRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Via           string                 `protobuf:"bytes,2,opt,name=via,proto3" json:"via,omitempty"` // vpn:NAME | iface:NAME | none
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryViaRequest) Reset() {
+	*x = EntryViaRequest{}
+	mi := &file_emx_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryViaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryViaRequest) ProtoMessage() {}
+
+func (x *EntryViaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryViaRequest.ProtoReflect.Descriptor instead.
+func (*EntryViaRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *EntryViaRequest) GetId() uint32 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *EntryViaRequest) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
 type SetEnabledRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -420,7 +629,7 @@ type SetEnabledRequest struct {
 
 func (x *SetEnabledRequest) Reset() {
 	*x = SetEnabledRequest{}
-	mi := &file_emx_proto_msgTypes[6]
+	mi := &file_emx_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -432,7 +641,7 @@ func (x *SetEnabledRequest) String() string {
 func (*SetEnabledRequest) ProtoMessage() {}
 
 func (x *SetEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[6]
+	mi := &file_emx_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -445,7 +654,7 @@ func (x *SetEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{6}
+	return file_emx_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SetEnabledRequest) GetId() uint32 {
@@ -476,7 +685,7 @@ type WinnerInfo struct {
 
 func (x *WinnerInfo) Reset() {
 	*x = WinnerInfo{}
-	mi := &file_emx_proto_msgTypes[7]
+	mi := &file_emx_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -488,7 +697,7 @@ func (x *WinnerInfo) String() string {
 func (*WinnerInfo) ProtoMessage() {}
 
 func (x *WinnerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[7]
+	mi := &file_emx_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -501,7 +710,7 @@ func (x *WinnerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WinnerInfo.ProtoReflect.Descriptor instead.
 func (*WinnerInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{7}
+	return file_emx_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *WinnerInfo) GetMaster() string {
@@ -555,7 +764,7 @@ type WinnersReply struct {
 
 func (x *WinnersReply) Reset() {
 	*x = WinnersReply{}
-	mi := &file_emx_proto_msgTypes[8]
+	mi := &file_emx_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -567,7 +776,7 @@ func (x *WinnersReply) String() string {
 func (*WinnersReply) ProtoMessage() {}
 
 func (x *WinnersReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[8]
+	mi := &file_emx_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -580,7 +789,7 @@ func (x *WinnersReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WinnersReply.ProtoReflect.Descriptor instead.
 func (*WinnersReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{8}
+	return file_emx_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WinnersReply) GetWinners() []*WinnerInfo {
@@ -599,7 +808,7 @@ type PoolHealthRequest struct {
 
 func (x *PoolHealthRequest) Reset() {
 	*x = PoolHealthRequest{}
-	mi := &file_emx_proto_msgTypes[9]
+	mi := &file_emx_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +820,7 @@ func (x *PoolHealthRequest) String() string {
 func (*PoolHealthRequest) ProtoMessage() {}
 
 func (x *PoolHealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[9]
+	mi := &file_emx_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +833,7 @@ func (x *PoolHealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PoolHealthRequest.ProtoReflect.Descriptor instead.
 func (*PoolHealthRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{9}
+	return file_emx_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PoolHealthRequest) GetWindowSec() int64 {
@@ -652,7 +861,7 @@ type PoolHealthNode struct {
 
 func (x *PoolHealthNode) Reset() {
 	*x = PoolHealthNode{}
-	mi := &file_emx_proto_msgTypes[10]
+	mi := &file_emx_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -664,7 +873,7 @@ func (x *PoolHealthNode) String() string {
 func (*PoolHealthNode) ProtoMessage() {}
 
 func (x *PoolHealthNode) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[10]
+	mi := &file_emx_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -677,7 +886,7 @@ func (x *PoolHealthNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PoolHealthNode.ProtoReflect.Descriptor instead.
 func (*PoolHealthNode) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{10}
+	return file_emx_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PoolHealthNode) GetName() string {
@@ -757,7 +966,7 @@ type PoolHealthPool struct {
 
 func (x *PoolHealthPool) Reset() {
 	*x = PoolHealthPool{}
-	mi := &file_emx_proto_msgTypes[11]
+	mi := &file_emx_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +978,7 @@ func (x *PoolHealthPool) String() string {
 func (*PoolHealthPool) ProtoMessage() {}
 
 func (x *PoolHealthPool) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[11]
+	mi := &file_emx_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,7 +991,7 @@ func (x *PoolHealthPool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PoolHealthPool.ProtoReflect.Descriptor instead.
 func (*PoolHealthPool) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{11}
+	return file_emx_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PoolHealthPool) GetMasters() []string {
@@ -885,7 +1094,7 @@ type PoolHealthReply struct {
 
 func (x *PoolHealthReply) Reset() {
 	*x = PoolHealthReply{}
-	mi := &file_emx_proto_msgTypes[12]
+	mi := &file_emx_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -897,7 +1106,7 @@ func (x *PoolHealthReply) String() string {
 func (*PoolHealthReply) ProtoMessage() {}
 
 func (x *PoolHealthReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[12]
+	mi := &file_emx_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -910,7 +1119,7 @@ func (x *PoolHealthReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PoolHealthReply.ProtoReflect.Descriptor instead.
 func (*PoolHealthReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{12}
+	return file_emx_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PoolHealthReply) GetPools() []*PoolHealthPool {
@@ -929,7 +1138,7 @@ type TrafficRequest struct {
 
 func (x *TrafficRequest) Reset() {
 	*x = TrafficRequest{}
-	mi := &file_emx_proto_msgTypes[13]
+	mi := &file_emx_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -941,7 +1150,7 @@ func (x *TrafficRequest) String() string {
 func (*TrafficRequest) ProtoMessage() {}
 
 func (x *TrafficRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[13]
+	mi := &file_emx_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -954,7 +1163,7 @@ func (x *TrafficRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficRequest.ProtoReflect.Descriptor instead.
 func (*TrafficRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{13}
+	return file_emx_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *TrafficRequest) GetWindowSec() int64 {
@@ -980,7 +1189,7 @@ type TrafficItem struct {
 
 func (x *TrafficItem) Reset() {
 	*x = TrafficItem{}
-	mi := &file_emx_proto_msgTypes[14]
+	mi := &file_emx_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -992,7 +1201,7 @@ func (x *TrafficItem) String() string {
 func (*TrafficItem) ProtoMessage() {}
 
 func (x *TrafficItem) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[14]
+	mi := &file_emx_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1005,7 +1214,7 @@ func (x *TrafficItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficItem.ProtoReflect.Descriptor instead.
 func (*TrafficItem) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{14}
+	return file_emx_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *TrafficItem) GetKind() string {
@@ -1076,7 +1285,7 @@ type TrafficReply struct {
 
 func (x *TrafficReply) Reset() {
 	*x = TrafficReply{}
-	mi := &file_emx_proto_msgTypes[15]
+	mi := &file_emx_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1088,7 +1297,7 @@ func (x *TrafficReply) String() string {
 func (*TrafficReply) ProtoMessage() {}
 
 func (x *TrafficReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[15]
+	mi := &file_emx_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1101,7 +1310,7 @@ func (x *TrafficReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficReply.ProtoReflect.Descriptor instead.
 func (*TrafficReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{15}
+	return file_emx_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TrafficReply) GetInbounds() []*TrafficItem {
@@ -1144,7 +1353,7 @@ type LiveItem struct {
 
 func (x *LiveItem) Reset() {
 	*x = LiveItem{}
-	mi := &file_emx_proto_msgTypes[16]
+	mi := &file_emx_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1156,7 +1365,7 @@ func (x *LiveItem) String() string {
 func (*LiveItem) ProtoMessage() {}
 
 func (x *LiveItem) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[16]
+	mi := &file_emx_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1169,7 +1378,7 @@ func (x *LiveItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiveItem.ProtoReflect.Descriptor instead.
 func (*LiveItem) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{16}
+	return file_emx_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *LiveItem) GetKind() string {
@@ -1209,7 +1418,7 @@ type TrafficLiveReply struct {
 
 func (x *TrafficLiveReply) Reset() {
 	*x = TrafficLiveReply{}
-	mi := &file_emx_proto_msgTypes[17]
+	mi := &file_emx_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1221,7 +1430,7 @@ func (x *TrafficLiveReply) String() string {
 func (*TrafficLiveReply) ProtoMessage() {}
 
 func (x *TrafficLiveReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[17]
+	mi := &file_emx_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1234,7 +1443,7 @@ func (x *TrafficLiveReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficLiveReply.ProtoReflect.Descriptor instead.
 func (*TrafficLiveReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{17}
+	return file_emx_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TrafficLiveReply) GetItems() []*LiveItem {
@@ -1256,7 +1465,7 @@ type TrafficRetentionRequest struct {
 
 func (x *TrafficRetentionRequest) Reset() {
 	*x = TrafficRetentionRequest{}
-	mi := &file_emx_proto_msgTypes[18]
+	mi := &file_emx_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1268,7 +1477,7 @@ func (x *TrafficRetentionRequest) String() string {
 func (*TrafficRetentionRequest) ProtoMessage() {}
 
 func (x *TrafficRetentionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[18]
+	mi := &file_emx_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1281,7 +1490,7 @@ func (x *TrafficRetentionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficRetentionRequest.ProtoReflect.Descriptor instead.
 func (*TrafficRetentionRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{18}
+	return file_emx_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TrafficRetentionRequest) GetSetDays() int32 {
@@ -1307,7 +1516,7 @@ type TrafficRetentionReply struct {
 
 func (x *TrafficRetentionReply) Reset() {
 	*x = TrafficRetentionReply{}
-	mi := &file_emx_proto_msgTypes[19]
+	mi := &file_emx_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1319,7 +1528,7 @@ func (x *TrafficRetentionReply) String() string {
 func (*TrafficRetentionReply) ProtoMessage() {}
 
 func (x *TrafficRetentionReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[19]
+	mi := &file_emx_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1332,7 +1541,7 @@ func (x *TrafficRetentionReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficRetentionReply.ProtoReflect.Descriptor instead.
 func (*TrafficRetentionReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{19}
+	return file_emx_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TrafficRetentionReply) GetDays() int32 {
@@ -1355,7 +1564,7 @@ type SubAddRequest struct {
 
 func (x *SubAddRequest) Reset() {
 	*x = SubAddRequest{}
-	mi := &file_emx_proto_msgTypes[20]
+	mi := &file_emx_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1367,7 +1576,7 @@ func (x *SubAddRequest) String() string {
 func (*SubAddRequest) ProtoMessage() {}
 
 func (x *SubAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[20]
+	mi := &file_emx_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1380,7 +1589,7 @@ func (x *SubAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubAddRequest.ProtoReflect.Descriptor instead.
 func (*SubAddRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{20}
+	return file_emx_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SubAddRequest) GetName() string {
@@ -1442,7 +1651,7 @@ type SubInfo struct {
 
 func (x *SubInfo) Reset() {
 	*x = SubInfo{}
-	mi := &file_emx_proto_msgTypes[21]
+	mi := &file_emx_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1454,7 +1663,7 @@ func (x *SubInfo) String() string {
 func (*SubInfo) ProtoMessage() {}
 
 func (x *SubInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[21]
+	mi := &file_emx_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1467,7 +1676,7 @@ func (x *SubInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubInfo.ProtoReflect.Descriptor instead.
 func (*SubInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{21}
+	return file_emx_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SubInfo) GetId() uint32 {
@@ -1591,7 +1800,7 @@ type SubReply struct {
 
 func (x *SubReply) Reset() {
 	*x = SubReply{}
-	mi := &file_emx_proto_msgTypes[22]
+	mi := &file_emx_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1603,7 +1812,7 @@ func (x *SubReply) String() string {
 func (*SubReply) ProtoMessage() {}
 
 func (x *SubReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[22]
+	mi := &file_emx_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1616,7 +1825,7 @@ func (x *SubReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubReply.ProtoReflect.Descriptor instead.
 func (*SubReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{22}
+	return file_emx_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SubReply) GetSub() *SubInfo {
@@ -1635,7 +1844,7 @@ type SubListReply struct {
 
 func (x *SubListReply) Reset() {
 	*x = SubListReply{}
-	mi := &file_emx_proto_msgTypes[23]
+	mi := &file_emx_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1647,7 +1856,7 @@ func (x *SubListReply) String() string {
 func (*SubListReply) ProtoMessage() {}
 
 func (x *SubListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[23]
+	mi := &file_emx_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1660,7 +1869,7 @@ func (x *SubListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubListReply.ProtoReflect.Descriptor instead.
 func (*SubListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{23}
+	return file_emx_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SubListReply) GetSubs() []*SubInfo {
@@ -1679,7 +1888,7 @@ type SubRefreshRequest struct {
 
 func (x *SubRefreshRequest) Reset() {
 	*x = SubRefreshRequest{}
-	mi := &file_emx_proto_msgTypes[24]
+	mi := &file_emx_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1691,7 +1900,7 @@ func (x *SubRefreshRequest) String() string {
 func (*SubRefreshRequest) ProtoMessage() {}
 
 func (x *SubRefreshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[24]
+	mi := &file_emx_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1704,7 +1913,7 @@ func (x *SubRefreshRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubRefreshRequest.ProtoReflect.Descriptor instead.
 func (*SubRefreshRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{24}
+	return file_emx_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SubRefreshRequest) GetId() uint32 {
@@ -1725,7 +1934,7 @@ type SubRefreshReply struct {
 
 func (x *SubRefreshReply) Reset() {
 	*x = SubRefreshReply{}
-	mi := &file_emx_proto_msgTypes[25]
+	mi := &file_emx_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1737,7 +1946,7 @@ func (x *SubRefreshReply) String() string {
 func (*SubRefreshReply) ProtoMessage() {}
 
 func (x *SubRefreshReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[25]
+	mi := &file_emx_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1750,7 +1959,7 @@ func (x *SubRefreshReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubRefreshReply.ProtoReflect.Descriptor instead.
 func (*SubRefreshReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{25}
+	return file_emx_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SubRefreshReply) GetNodes() int32 {
@@ -1790,7 +1999,7 @@ type NodeInfo struct {
 
 func (x *NodeInfo) Reset() {
 	*x = NodeInfo{}
-	mi := &file_emx_proto_msgTypes[26]
+	mi := &file_emx_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1802,7 +2011,7 @@ func (x *NodeInfo) String() string {
 func (*NodeInfo) ProtoMessage() {}
 
 func (x *NodeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[26]
+	mi := &file_emx_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1815,7 +2024,7 @@ func (x *NodeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeInfo.ProtoReflect.Descriptor instead.
 func (*NodeInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{26}
+	return file_emx_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *NodeInfo) GetFingerprint() string {
@@ -1883,7 +2092,7 @@ type SubNodesReply struct {
 
 func (x *SubNodesReply) Reset() {
 	*x = SubNodesReply{}
-	mi := &file_emx_proto_msgTypes[27]
+	mi := &file_emx_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1895,7 +2104,7 @@ func (x *SubNodesReply) String() string {
 func (*SubNodesReply) ProtoMessage() {}
 
 func (x *SubNodesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[27]
+	mi := &file_emx_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1908,7 +2117,7 @@ func (x *SubNodesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubNodesReply.ProtoReflect.Descriptor instead.
 func (*SubNodesReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{27}
+	return file_emx_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SubNodesReply) GetNodes() []*NodeInfo {
@@ -1929,7 +2138,7 @@ type SubNodeDisabledRequest struct {
 
 func (x *SubNodeDisabledRequest) Reset() {
 	*x = SubNodeDisabledRequest{}
-	mi := &file_emx_proto_msgTypes[28]
+	mi := &file_emx_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1941,7 +2150,7 @@ func (x *SubNodeDisabledRequest) String() string {
 func (*SubNodeDisabledRequest) ProtoMessage() {}
 
 func (x *SubNodeDisabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[28]
+	mi := &file_emx_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1954,7 +2163,7 @@ func (x *SubNodeDisabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubNodeDisabledRequest.ProtoReflect.Descriptor instead.
 func (*SubNodeDisabledRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{28}
+	return file_emx_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SubNodeDisabledRequest) GetSubId() uint32 {
@@ -1992,7 +2201,7 @@ type SubNodePinnedRequest struct {
 
 func (x *SubNodePinnedRequest) Reset() {
 	*x = SubNodePinnedRequest{}
-	mi := &file_emx_proto_msgTypes[29]
+	mi := &file_emx_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2004,7 +2213,7 @@ func (x *SubNodePinnedRequest) String() string {
 func (*SubNodePinnedRequest) ProtoMessage() {}
 
 func (x *SubNodePinnedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[29]
+	mi := &file_emx_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2017,7 +2226,7 @@ func (x *SubNodePinnedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubNodePinnedRequest.ProtoReflect.Descriptor instead.
 func (*SubNodePinnedRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{29}
+	return file_emx_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SubNodePinnedRequest) GetSubId() uint32 {
@@ -2056,7 +2265,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_emx_proto_msgTypes[30]
+	mi := &file_emx_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2068,7 +2277,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[30]
+	mi := &file_emx_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2081,7 +2290,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{30}
+	return file_emx_proto_rawDescGZIP(), []int{33}
 }
 
 type IdRequest struct {
@@ -2093,7 +2302,7 @@ type IdRequest struct {
 
 func (x *IdRequest) Reset() {
 	*x = IdRequest{}
-	mi := &file_emx_proto_msgTypes[31]
+	mi := &file_emx_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2105,7 +2314,7 @@ func (x *IdRequest) String() string {
 func (*IdRequest) ProtoMessage() {}
 
 func (x *IdRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[31]
+	mi := &file_emx_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2118,7 +2327,7 @@ func (x *IdRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdRequest.ProtoReflect.Descriptor instead.
 func (*IdRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{31}
+	return file_emx_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *IdRequest) GetId() uint32 {
@@ -2139,7 +2348,7 @@ type DuplicateRequest struct {
 
 func (x *DuplicateRequest) Reset() {
 	*x = DuplicateRequest{}
-	mi := &file_emx_proto_msgTypes[32]
+	mi := &file_emx_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2151,7 +2360,7 @@ func (x *DuplicateRequest) String() string {
 func (*DuplicateRequest) ProtoMessage() {}
 
 func (x *DuplicateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[32]
+	mi := &file_emx_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2164,7 +2373,7 @@ func (x *DuplicateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DuplicateRequest.ProtoReflect.Descriptor instead.
 func (*DuplicateRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{32}
+	return file_emx_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *DuplicateRequest) GetId() uint32 {
@@ -2191,7 +2400,7 @@ type ConfigReply struct {
 
 func (x *ConfigReply) Reset() {
 	*x = ConfigReply{}
-	mi := &file_emx_proto_msgTypes[33]
+	mi := &file_emx_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2203,7 +2412,7 @@ func (x *ConfigReply) String() string {
 func (*ConfigReply) ProtoMessage() {}
 
 func (x *ConfigReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[33]
+	mi := &file_emx_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2216,7 +2425,7 @@ func (x *ConfigReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigReply.ProtoReflect.Descriptor instead.
 func (*ConfigReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{33}
+	return file_emx_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ConfigReply) GetJson() string {
@@ -2240,7 +2449,7 @@ type EntryDialerRequest struct {
 
 func (x *EntryDialerRequest) Reset() {
 	*x = EntryDialerRequest{}
-	mi := &file_emx_proto_msgTypes[34]
+	mi := &file_emx_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2252,7 +2461,7 @@ func (x *EntryDialerRequest) String() string {
 func (*EntryDialerRequest) ProtoMessage() {}
 
 func (x *EntryDialerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[34]
+	mi := &file_emx_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2265,7 +2474,7 @@ func (x *EntryDialerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryDialerRequest.ProtoReflect.Descriptor instead.
 func (*EntryDialerRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{34}
+	return file_emx_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *EntryDialerRequest) GetId() uint32 {
@@ -2294,7 +2503,7 @@ type EntryBulkDialerRequest struct {
 
 func (x *EntryBulkDialerRequest) Reset() {
 	*x = EntryBulkDialerRequest{}
-	mi := &file_emx_proto_msgTypes[35]
+	mi := &file_emx_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2306,7 +2515,7 @@ func (x *EntryBulkDialerRequest) String() string {
 func (*EntryBulkDialerRequest) ProtoMessage() {}
 
 func (x *EntryBulkDialerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[35]
+	mi := &file_emx_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2319,7 +2528,7 @@ func (x *EntryBulkDialerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryBulkDialerRequest.ProtoReflect.Descriptor instead.
 func (*EntryBulkDialerRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{35}
+	return file_emx_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *EntryBulkDialerRequest) GetItems() []*EntryDialerRequest {
@@ -2339,7 +2548,7 @@ type SetConfigRequest struct {
 
 func (x *SetConfigRequest) Reset() {
 	*x = SetConfigRequest{}
-	mi := &file_emx_proto_msgTypes[36]
+	mi := &file_emx_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2351,7 +2560,7 @@ func (x *SetConfigRequest) String() string {
 func (*SetConfigRequest) ProtoMessage() {}
 
 func (x *SetConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[36]
+	mi := &file_emx_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2364,7 +2573,7 @@ func (x *SetConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetConfigRequest.ProtoReflect.Descriptor instead.
 func (*SetConfigRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{36}
+	return file_emx_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *SetConfigRequest) GetId() uint32 {
@@ -2393,7 +2602,7 @@ type ImportRequest struct {
 
 func (x *ImportRequest) Reset() {
 	*x = ImportRequest{}
-	mi := &file_emx_proto_msgTypes[37]
+	mi := &file_emx_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2405,7 +2614,7 @@ func (x *ImportRequest) String() string {
 func (*ImportRequest) ProtoMessage() {}
 
 func (x *ImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[37]
+	mi := &file_emx_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2418,7 +2627,7 @@ func (x *ImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportRequest.ProtoReflect.Descriptor instead.
 func (*ImportRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{37}
+	return file_emx_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ImportRequest) GetJson() string {
@@ -2447,7 +2656,7 @@ type ImportReply struct {
 
 func (x *ImportReply) Reset() {
 	*x = ImportReply{}
-	mi := &file_emx_proto_msgTypes[38]
+	mi := &file_emx_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2459,7 +2668,7 @@ func (x *ImportReply) String() string {
 func (*ImportReply) ProtoMessage() {}
 
 func (x *ImportReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[38]
+	mi := &file_emx_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2472,7 +2681,7 @@ func (x *ImportReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportReply.ProtoReflect.Descriptor instead.
 func (*ImportReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{38}
+	return file_emx_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ImportReply) GetInbounds() int32 {
@@ -2511,7 +2720,7 @@ type PingRequest struct {
 
 func (x *PingRequest) Reset() {
 	*x = PingRequest{}
-	mi := &file_emx_proto_msgTypes[39]
+	mi := &file_emx_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2523,7 +2732,7 @@ func (x *PingRequest) String() string {
 func (*PingRequest) ProtoMessage() {}
 
 func (x *PingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[39]
+	mi := &file_emx_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2536,7 +2745,7 @@ func (x *PingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingRequest.ProtoReflect.Descriptor instead.
 func (*PingRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{39}
+	return file_emx_proto_rawDescGZIP(), []int{42}
 }
 
 type PingReply struct {
@@ -2549,7 +2758,7 @@ type PingReply struct {
 
 func (x *PingReply) Reset() {
 	*x = PingReply{}
-	mi := &file_emx_proto_msgTypes[40]
+	mi := &file_emx_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2561,7 +2770,7 @@ func (x *PingReply) String() string {
 func (*PingReply) ProtoMessage() {}
 
 func (x *PingReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[40]
+	mi := &file_emx_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2574,7 +2783,7 @@ func (x *PingReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingReply.ProtoReflect.Descriptor instead.
 func (*PingReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{40}
+	return file_emx_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *PingReply) GetVersion() string {
@@ -2599,7 +2808,7 @@ type StatusRequest struct {
 
 func (x *StatusRequest) Reset() {
 	*x = StatusRequest{}
-	mi := &file_emx_proto_msgTypes[41]
+	mi := &file_emx_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2611,7 +2820,7 @@ func (x *StatusRequest) String() string {
 func (*StatusRequest) ProtoMessage() {}
 
 func (x *StatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[41]
+	mi := &file_emx_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2624,7 +2833,7 @@ func (x *StatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusRequest.ProtoReflect.Descriptor instead.
 func (*StatusRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{41}
+	return file_emx_proto_rawDescGZIP(), []int{44}
 }
 
 type StatusReply struct {
@@ -2640,7 +2849,7 @@ type StatusReply struct {
 
 func (x *StatusReply) Reset() {
 	*x = StatusReply{}
-	mi := &file_emx_proto_msgTypes[42]
+	mi := &file_emx_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2652,7 +2861,7 @@ func (x *StatusReply) String() string {
 func (*StatusReply) ProtoMessage() {}
 
 func (x *StatusReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[42]
+	mi := &file_emx_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2665,7 +2874,7 @@ func (x *StatusReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusReply.ProtoReflect.Descriptor instead.
 func (*StatusReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{42}
+	return file_emx_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *StatusReply) GetDaemonPid() int32 {
@@ -2725,7 +2934,7 @@ type XrayState struct {
 
 func (x *XrayState) Reset() {
 	*x = XrayState{}
-	mi := &file_emx_proto_msgTypes[43]
+	mi := &file_emx_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2737,7 +2946,7 @@ func (x *XrayState) String() string {
 func (*XrayState) ProtoMessage() {}
 
 func (x *XrayState) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[43]
+	mi := &file_emx_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2750,7 +2959,7 @@ func (x *XrayState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use XrayState.ProtoReflect.Descriptor instead.
 func (*XrayState) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{43}
+	return file_emx_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *XrayState) GetRunning() bool {
@@ -2859,7 +3068,7 @@ type ShutdownRequest struct {
 
 func (x *ShutdownRequest) Reset() {
 	*x = ShutdownRequest{}
-	mi := &file_emx_proto_msgTypes[44]
+	mi := &file_emx_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2871,7 +3080,7 @@ func (x *ShutdownRequest) String() string {
 func (*ShutdownRequest) ProtoMessage() {}
 
 func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[44]
+	mi := &file_emx_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2884,7 +3093,7 @@ func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownRequest.ProtoReflect.Descriptor instead.
 func (*ShutdownRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{44}
+	return file_emx_proto_rawDescGZIP(), []int{47}
 }
 
 type ShutdownReply struct {
@@ -2895,7 +3104,7 @@ type ShutdownReply struct {
 
 func (x *ShutdownReply) Reset() {
 	*x = ShutdownReply{}
-	mi := &file_emx_proto_msgTypes[45]
+	mi := &file_emx_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2907,7 +3116,7 @@ func (x *ShutdownReply) String() string {
 func (*ShutdownReply) ProtoMessage() {}
 
 func (x *ShutdownReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[45]
+	mi := &file_emx_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2920,7 +3129,7 @@ func (x *ShutdownReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownReply.ProtoReflect.Descriptor instead.
 func (*ShutdownReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{45}
+	return file_emx_proto_rawDescGZIP(), []int{48}
 }
 
 // LogLevelRequest sets the xray log level when set is non-empty; always returns
@@ -2934,7 +3143,7 @@ type LogLevelRequest struct {
 
 func (x *LogLevelRequest) Reset() {
 	*x = LogLevelRequest{}
-	mi := &file_emx_proto_msgTypes[46]
+	mi := &file_emx_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2946,7 +3155,7 @@ func (x *LogLevelRequest) String() string {
 func (*LogLevelRequest) ProtoMessage() {}
 
 func (x *LogLevelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[46]
+	mi := &file_emx_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2959,7 +3168,7 @@ func (x *LogLevelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLevelRequest.ProtoReflect.Descriptor instead.
 func (*LogLevelRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{46}
+	return file_emx_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *LogLevelRequest) GetSet() string {
@@ -2978,7 +3187,7 @@ type LogLevelReply struct {
 
 func (x *LogLevelReply) Reset() {
 	*x = LogLevelReply{}
-	mi := &file_emx_proto_msgTypes[47]
+	mi := &file_emx_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2990,7 +3199,7 @@ func (x *LogLevelReply) String() string {
 func (*LogLevelReply) ProtoMessage() {}
 
 func (x *LogLevelReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[47]
+	mi := &file_emx_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3003,7 +3212,7 @@ func (x *LogLevelReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLevelReply.ProtoReflect.Descriptor instead.
 func (*LogLevelReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{47}
+	return file_emx_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *LogLevelReply) GetLevel() string {
@@ -3027,7 +3236,7 @@ type ProbeIntervalRequest struct {
 
 func (x *ProbeIntervalRequest) Reset() {
 	*x = ProbeIntervalRequest{}
-	mi := &file_emx_proto_msgTypes[48]
+	mi := &file_emx_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3039,7 +3248,7 @@ func (x *ProbeIntervalRequest) String() string {
 func (*ProbeIntervalRequest) ProtoMessage() {}
 
 func (x *ProbeIntervalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[48]
+	mi := &file_emx_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3052,7 +3261,7 @@ func (x *ProbeIntervalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeIntervalRequest.ProtoReflect.Descriptor instead.
 func (*ProbeIntervalRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{48}
+	return file_emx_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ProbeIntervalRequest) GetSetSec() int32 {
@@ -3078,7 +3287,7 @@ type ProbeIntervalReply struct {
 
 func (x *ProbeIntervalReply) Reset() {
 	*x = ProbeIntervalReply{}
-	mi := &file_emx_proto_msgTypes[49]
+	mi := &file_emx_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3090,7 +3299,7 @@ func (x *ProbeIntervalReply) String() string {
 func (*ProbeIntervalReply) ProtoMessage() {}
 
 func (x *ProbeIntervalReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[49]
+	mi := &file_emx_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3103,7 +3312,7 @@ func (x *ProbeIntervalReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeIntervalReply.ProtoReflect.Descriptor instead.
 func (*ProbeIntervalReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{49}
+	return file_emx_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ProbeIntervalReply) GetSec() int32 {
@@ -3130,7 +3339,7 @@ type AutoTuning struct {
 
 func (x *AutoTuning) Reset() {
 	*x = AutoTuning{}
-	mi := &file_emx_proto_msgTypes[50]
+	mi := &file_emx_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3142,7 +3351,7 @@ func (x *AutoTuning) String() string {
 func (*AutoTuning) ProtoMessage() {}
 
 func (x *AutoTuning) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[50]
+	mi := &file_emx_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3155,7 +3364,7 @@ func (x *AutoTuning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutoTuning.ProtoReflect.Descriptor instead.
 func (*AutoTuning) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{50}
+	return file_emx_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *AutoTuning) GetWindowMin() int32 {
@@ -3205,7 +3414,7 @@ type AutoStrategyRequest struct {
 
 func (x *AutoStrategyRequest) Reset() {
 	*x = AutoStrategyRequest{}
-	mi := &file_emx_proto_msgTypes[51]
+	mi := &file_emx_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3217,7 +3426,7 @@ func (x *AutoStrategyRequest) String() string {
 func (*AutoStrategyRequest) ProtoMessage() {}
 
 func (x *AutoStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[51]
+	mi := &file_emx_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3230,7 +3439,7 @@ func (x *AutoStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutoStrategyRequest.ProtoReflect.Descriptor instead.
 func (*AutoStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{51}
+	return file_emx_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *AutoStrategyRequest) GetSet() *AutoTuning {
@@ -3257,7 +3466,7 @@ type AutoStrategyReply struct {
 
 func (x *AutoStrategyReply) Reset() {
 	*x = AutoStrategyReply{}
-	mi := &file_emx_proto_msgTypes[52]
+	mi := &file_emx_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3269,7 +3478,7 @@ func (x *AutoStrategyReply) String() string {
 func (*AutoStrategyReply) ProtoMessage() {}
 
 func (x *AutoStrategyReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[52]
+	mi := &file_emx_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3282,7 +3491,7 @@ func (x *AutoStrategyReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutoStrategyReply.ProtoReflect.Descriptor instead.
 func (*AutoStrategyReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{52}
+	return file_emx_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AutoStrategyReply) GetTuning() *AutoTuning {
@@ -3311,7 +3520,7 @@ type LogCapRequest struct {
 
 func (x *LogCapRequest) Reset() {
 	*x = LogCapRequest{}
-	mi := &file_emx_proto_msgTypes[53]
+	mi := &file_emx_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3323,7 +3532,7 @@ func (x *LogCapRequest) String() string {
 func (*LogCapRequest) ProtoMessage() {}
 
 func (x *LogCapRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[53]
+	mi := &file_emx_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3336,7 +3545,7 @@ func (x *LogCapRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogCapRequest.ProtoReflect.Descriptor instead.
 func (*LogCapRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{53}
+	return file_emx_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *LogCapRequest) GetSetMb() int32 {
@@ -3362,7 +3571,7 @@ type LogCapReply struct {
 
 func (x *LogCapReply) Reset() {
 	*x = LogCapReply{}
-	mi := &file_emx_proto_msgTypes[54]
+	mi := &file_emx_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3374,7 +3583,7 @@ func (x *LogCapReply) String() string {
 func (*LogCapReply) ProtoMessage() {}
 
 func (x *LogCapReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[54]
+	mi := &file_emx_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3387,7 +3596,7 @@ func (x *LogCapReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogCapReply.ProtoReflect.Descriptor instead.
 func (*LogCapReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{54}
+	return file_emx_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *LogCapReply) GetMb() int32 {
@@ -3410,7 +3619,7 @@ type Template struct {
 
 func (x *Template) Reset() {
 	*x = Template{}
-	mi := &file_emx_proto_msgTypes[55]
+	mi := &file_emx_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3422,7 +3631,7 @@ func (x *Template) String() string {
 func (*Template) ProtoMessage() {}
 
 func (x *Template) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[55]
+	mi := &file_emx_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3435,7 +3644,7 @@ func (x *Template) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Template.ProtoReflect.Descriptor instead.
 func (*Template) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{55}
+	return file_emx_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *Template) GetName() string {
@@ -3482,7 +3691,7 @@ type TemplateListReply struct {
 
 func (x *TemplateListReply) Reset() {
 	*x = TemplateListReply{}
-	mi := &file_emx_proto_msgTypes[56]
+	mi := &file_emx_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3494,7 +3703,7 @@ func (x *TemplateListReply) String() string {
 func (*TemplateListReply) ProtoMessage() {}
 
 func (x *TemplateListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[56]
+	mi := &file_emx_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3507,7 +3716,7 @@ func (x *TemplateListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TemplateListReply.ProtoReflect.Descriptor instead.
 func (*TemplateListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{56}
+	return file_emx_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *TemplateListReply) GetTemplates() []*Template {
@@ -3531,7 +3740,7 @@ type EntryAddRequest struct {
 
 func (x *EntryAddRequest) Reset() {
 	*x = EntryAddRequest{}
-	mi := &file_emx_proto_msgTypes[57]
+	mi := &file_emx_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3543,7 +3752,7 @@ func (x *EntryAddRequest) String() string {
 func (*EntryAddRequest) ProtoMessage() {}
 
 func (x *EntryAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[57]
+	mi := &file_emx_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3556,7 +3765,7 @@ func (x *EntryAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryAddRequest.ProtoReflect.Descriptor instead.
 func (*EntryAddRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{57}
+	return file_emx_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *EntryAddRequest) GetName() string {
@@ -3613,13 +3822,15 @@ type EntryInfo struct {
 	Protocol      string                 `protobuf:"bytes,8,opt,name=protocol,proto3" json:"protocol,omitempty"`                                   // outbound protocol (vless, wireguard, …)
 	ShareLink     string                 `protobuf:"bytes,9,opt,name=share_link,json=shareLink,proto3" json:"share_link,omitempty"`                // link rebuilt from the outbound ("" = none)
 	ShareLinkNote string                 `protobuf:"bytes,10,opt,name=share_link_note,json=shareLinkNote,proto3" json:"share_link_note,omitempty"` // why there is no share link
+	Spoof         string                 `protobuf:"bytes,12,opt,name=spoof,proto3" json:"spoof,omitempty"`                                        // fake SNI shown ahead of the real one, "" = none
+	Via           string                 `protobuf:"bytes,11,opt,name=via,proto3" json:"via,omitempty"`                                            // vpn:NAME | iface:NAME, "" = default route
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EntryInfo) Reset() {
 	*x = EntryInfo{}
-	mi := &file_emx_proto_msgTypes[58]
+	mi := &file_emx_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3631,7 +3842,7 @@ func (x *EntryInfo) String() string {
 func (*EntryInfo) ProtoMessage() {}
 
 func (x *EntryInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[58]
+	mi := &file_emx_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3644,7 +3855,7 @@ func (x *EntryInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryInfo.ProtoReflect.Descriptor instead.
 func (*EntryInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{58}
+	return file_emx_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *EntryInfo) GetId() uint32 {
@@ -3717,6 +3928,20 @@ func (x *EntryInfo) GetShareLinkNote() string {
 	return ""
 }
 
+func (x *EntryInfo) GetSpoof() string {
+	if x != nil {
+		return x.Spoof
+	}
+	return ""
+}
+
+func (x *EntryInfo) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
 type EntryReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Entry         *EntryInfo             `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
@@ -3726,7 +3951,7 @@ type EntryReply struct {
 
 func (x *EntryReply) Reset() {
 	*x = EntryReply{}
-	mi := &file_emx_proto_msgTypes[59]
+	mi := &file_emx_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3738,7 +3963,7 @@ func (x *EntryReply) String() string {
 func (*EntryReply) ProtoMessage() {}
 
 func (x *EntryReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[59]
+	mi := &file_emx_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3751,7 +3976,7 @@ func (x *EntryReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryReply.ProtoReflect.Descriptor instead.
 func (*EntryReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{59}
+	return file_emx_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *EntryReply) GetEntry() *EntryInfo {
@@ -3770,7 +3995,7 @@ type EntryListReply struct {
 
 func (x *EntryListReply) Reset() {
 	*x = EntryListReply{}
-	mi := &file_emx_proto_msgTypes[60]
+	mi := &file_emx_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3782,7 +4007,7 @@ func (x *EntryListReply) String() string {
 func (*EntryListReply) ProtoMessage() {}
 
 func (x *EntryListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[60]
+	mi := &file_emx_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3795,7 +4020,7 @@ func (x *EntryListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryListReply.ProtoReflect.Descriptor instead.
 func (*EntryListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{60}
+	return file_emx_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *EntryListReply) GetEntries() []*EntryInfo {
@@ -3821,7 +4046,7 @@ type InboundAddRequest struct {
 
 func (x *InboundAddRequest) Reset() {
 	*x = InboundAddRequest{}
-	mi := &file_emx_proto_msgTypes[61]
+	mi := &file_emx_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3833,7 +4058,7 @@ func (x *InboundAddRequest) String() string {
 func (*InboundAddRequest) ProtoMessage() {}
 
 func (x *InboundAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[61]
+	mi := &file_emx_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3846,7 +4071,7 @@ func (x *InboundAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundAddRequest.ProtoReflect.Descriptor instead.
 func (*InboundAddRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{61}
+	return file_emx_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *InboundAddRequest) GetName() string {
@@ -3929,7 +4154,7 @@ type InboundInfo struct {
 
 func (x *InboundInfo) Reset() {
 	*x = InboundInfo{}
-	mi := &file_emx_proto_msgTypes[62]
+	mi := &file_emx_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3941,7 +4166,7 @@ func (x *InboundInfo) String() string {
 func (*InboundInfo) ProtoMessage() {}
 
 func (x *InboundInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[62]
+	mi := &file_emx_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3954,7 +4179,7 @@ func (x *InboundInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundInfo.ProtoReflect.Descriptor instead.
 func (*InboundInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{62}
+	return file_emx_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *InboundInfo) GetId() uint32 {
@@ -4078,7 +4303,7 @@ type InboundReply struct {
 
 func (x *InboundReply) Reset() {
 	*x = InboundReply{}
-	mi := &file_emx_proto_msgTypes[63]
+	mi := &file_emx_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4090,7 +4315,7 @@ func (x *InboundReply) String() string {
 func (*InboundReply) ProtoMessage() {}
 
 func (x *InboundReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[63]
+	mi := &file_emx_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4103,7 +4328,7 @@ func (x *InboundReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundReply.ProtoReflect.Descriptor instead.
 func (*InboundReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{63}
+	return file_emx_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *InboundReply) GetInbound() *InboundInfo {
@@ -4123,7 +4348,7 @@ type InboundTargetRequest struct {
 
 func (x *InboundTargetRequest) Reset() {
 	*x = InboundTargetRequest{}
-	mi := &file_emx_proto_msgTypes[64]
+	mi := &file_emx_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4135,7 +4360,7 @@ func (x *InboundTargetRequest) String() string {
 func (*InboundTargetRequest) ProtoMessage() {}
 
 func (x *InboundTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[64]
+	mi := &file_emx_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4148,7 +4373,7 @@ func (x *InboundTargetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundTargetRequest.ProtoReflect.Descriptor instead.
 func (*InboundTargetRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{64}
+	return file_emx_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *InboundTargetRequest) GetId() uint32 {
@@ -4165,6 +4390,510 @@ func (x *InboundTargetRequest) GetTarget() string {
 	return ""
 }
 
+type VpnInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`                    // l2tp | openvpn | openconnect
+	Detail        string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`                // what it drives: ipsec conn + lac, or the systemd unit
+	WantUp        bool                   `protobuf:"varint,4,opt,name=want_up,json=wantUp,proto3" json:"want_up,omitempty"` // emx keeps it connected
+	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`                  // connected | connecting | retrying | stopped
+	Iface         string                 `protobuf:"bytes,6,opt,name=iface,proto3" json:"iface,omitempty"`                  // while connected
+	Addr          string                 `protobuf:"bytes,7,opt,name=addr,proto3" json:"addr,omitempty"`
+	Since         int64                  `protobuf:"varint,8,opt,name=since,proto3" json:"since,omitempty"`                                    // unix: when emx saw it connect
+	Error         string                 `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`                                     // last failure, "" once connected
+	RetrySec      int32                  `protobuf:"varint,10,opt,name=retry_sec,json=retrySec,proto3" json:"retry_sec,omitempty"`             // state=retrying: seconds to the next attempt
+	DefaultRoute  bool                   `protobuf:"varint,11,opt,name=default_route,json=defaultRoute,proto3" json:"default_route,omitempty"` // the server's own traffic leaves by it (connected outside emx)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnInfo) Reset() {
+	*x = VpnInfo{}
+	mi := &file_emx_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnInfo) ProtoMessage() {}
+
+func (x *VpnInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnInfo.ProtoReflect.Descriptor instead.
+func (*VpnInfo) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *VpnInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VpnInfo) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *VpnInfo) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *VpnInfo) GetWantUp() bool {
+	if x != nil {
+		return x.WantUp
+	}
+	return false
+}
+
+func (x *VpnInfo) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *VpnInfo) GetIface() string {
+	if x != nil {
+		return x.Iface
+	}
+	return ""
+}
+
+func (x *VpnInfo) GetAddr() string {
+	if x != nil {
+		return x.Addr
+	}
+	return ""
+}
+
+func (x *VpnInfo) GetSince() int64 {
+	if x != nil {
+		return x.Since
+	}
+	return 0
+}
+
+func (x *VpnInfo) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *VpnInfo) GetRetrySec() int32 {
+	if x != nil {
+		return x.RetrySec
+	}
+	return 0
+}
+
+func (x *VpnInfo) GetDefaultRoute() bool {
+	if x != nil {
+		return x.DefaultRoute
+	}
+	return false
+}
+
+type VpnListReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Vpns          []*VpnInfo             `protobuf:"bytes,1,rep,name=vpns,proto3" json:"vpns,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnListReply) Reset() {
+	*x = VpnListReply{}
+	mi := &file_emx_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnListReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnListReply) ProtoMessage() {}
+
+func (x *VpnListReply) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnListReply.ProtoReflect.Descriptor instead.
+func (*VpnListReply) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *VpnListReply) GetVpns() []*VpnInfo {
+	if x != nil {
+		return x.Vpns
+	}
+	return nil
+}
+
+type VpnCandidate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Detail        string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	Note          string                 `protobuf:"bytes,4,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnCandidate) Reset() {
+	*x = VpnCandidate{}
+	mi := &file_emx_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnCandidate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnCandidate) ProtoMessage() {}
+
+func (x *VpnCandidate) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnCandidate.ProtoReflect.Descriptor instead.
+func (*VpnCandidate) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *VpnCandidate) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VpnCandidate) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *VpnCandidate) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *VpnCandidate) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+type VpnCandidatesReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Candidates    []*VpnCandidate        `protobuf:"bytes,1,rep,name=candidates,proto3" json:"candidates,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnCandidatesReply) Reset() {
+	*x = VpnCandidatesReply{}
+	mi := &file_emx_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnCandidatesReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnCandidatesReply) ProtoMessage() {}
+
+func (x *VpnCandidatesReply) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnCandidatesReply.ProtoReflect.Descriptor instead.
+func (*VpnCandidatesReply) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *VpnCandidatesReply) GetCandidates() []*VpnCandidate {
+	if x != nil {
+		return x.Candidates
+	}
+	return nil
+}
+
+type VpnAddRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`               // "" => the candidate's name
+	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`               // candidate name; "" => name, or the only candidate
+	Openconnect   string                 `protobuf:"bytes,3,opt,name=openconnect,proto3" json:"openconnect,omitempty"` // instead: path of an openconnect config file
+	Password      string                 `protobuf:"bytes,4,opt,name=password,proto3" json:"password,omitempty"`       // with openconnect; "" => the config needs none
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnAddRequest) Reset() {
+	*x = VpnAddRequest{}
+	mi := &file_emx_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnAddRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnAddRequest) ProtoMessage() {}
+
+func (x *VpnAddRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnAddRequest.ProtoReflect.Descriptor instead.
+func (*VpnAddRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *VpnAddRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VpnAddRequest) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *VpnAddRequest) GetOpenconnect() string {
+	if x != nil {
+		return x.Openconnect
+	}
+	return ""
+}
+
+func (x *VpnAddRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type VpnPasswordRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"` // "" => none
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnPasswordRequest) Reset() {
+	*x = VpnPasswordRequest{}
+	mi := &file_emx_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnPasswordRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnPasswordRequest) ProtoMessage() {}
+
+func (x *VpnPasswordRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnPasswordRequest.ProtoReflect.Descriptor instead.
+func (*VpnPasswordRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *VpnPasswordRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VpnPasswordRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type VpnNameRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnNameRequest) Reset() {
+	*x = VpnNameRequest{}
+	mi := &file_emx_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnNameRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnNameRequest) ProtoMessage() {}
+
+func (x *VpnNameRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnNameRequest.ProtoReflect.Descriptor instead.
+func (*VpnNameRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *VpnNameRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type VpnControlRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Action        string                 `protobuf:"bytes,2,opt,name=action,proto3" json:"action,omitempty"`      // start | stop | restart
+	Services      bool                   `protobuf:"varint,3,opt,name=services,proto3" json:"services,omitempty"` // restart: the daemons behind it too (strongSwan, xl2tpd)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VpnControlRequest) Reset() {
+	*x = VpnControlRequest{}
+	mi := &file_emx_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VpnControlRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VpnControlRequest) ProtoMessage() {}
+
+func (x *VpnControlRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VpnControlRequest.ProtoReflect.Descriptor instead.
+func (*VpnControlRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *VpnControlRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VpnControlRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *VpnControlRequest) GetServices() bool {
+	if x != nil {
+		return x.Services
+	}
+	return false
+}
+
 type NetInterface struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -4177,7 +4906,7 @@ type NetInterface struct {
 
 func (x *NetInterface) Reset() {
 	*x = NetInterface{}
-	mi := &file_emx_proto_msgTypes[65]
+	mi := &file_emx_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4189,7 +4918,7 @@ func (x *NetInterface) String() string {
 func (*NetInterface) ProtoMessage() {}
 
 func (x *NetInterface) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[65]
+	mi := &file_emx_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4202,7 +4931,7 @@ func (x *NetInterface) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetInterface.ProtoReflect.Descriptor instead.
 func (*NetInterface) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{65}
+	return file_emx_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *NetInterface) GetName() string {
@@ -4242,7 +4971,7 @@ type InterfacesReply struct {
 
 func (x *InterfacesReply) Reset() {
 	*x = InterfacesReply{}
-	mi := &file_emx_proto_msgTypes[66]
+	mi := &file_emx_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4254,7 +4983,7 @@ func (x *InterfacesReply) String() string {
 func (*InterfacesReply) ProtoMessage() {}
 
 func (x *InterfacesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[66]
+	mi := &file_emx_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4267,7 +4996,7 @@ func (x *InterfacesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterfacesReply.ProtoReflect.Descriptor instead.
 func (*InterfacesReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{66}
+	return file_emx_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *InterfacesReply) GetInterfaces() []*NetInterface {
@@ -4286,7 +5015,7 @@ type InboundListReply struct {
 
 func (x *InboundListReply) Reset() {
 	*x = InboundListReply{}
-	mi := &file_emx_proto_msgTypes[67]
+	mi := &file_emx_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4298,7 +5027,7 @@ func (x *InboundListReply) String() string {
 func (*InboundListReply) ProtoMessage() {}
 
 func (x *InboundListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[67]
+	mi := &file_emx_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4311,7 +5040,7 @@ func (x *InboundListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundListReply.ProtoReflect.Descriptor instead.
 func (*InboundListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{67}
+	return file_emx_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *InboundListReply) GetInbounds() []*InboundInfo {
@@ -4332,7 +5061,7 @@ type InboundUserAddRequest struct {
 
 func (x *InboundUserAddRequest) Reset() {
 	*x = InboundUserAddRequest{}
-	mi := &file_emx_proto_msgTypes[68]
+	mi := &file_emx_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4344,7 +5073,7 @@ func (x *InboundUserAddRequest) String() string {
 func (*InboundUserAddRequest) ProtoMessage() {}
 
 func (x *InboundUserAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[68]
+	mi := &file_emx_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4357,7 +5086,7 @@ func (x *InboundUserAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundUserAddRequest.ProtoReflect.Descriptor instead.
 func (*InboundUserAddRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{68}
+	return file_emx_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *InboundUserAddRequest) GetInboundId() uint32 {
@@ -4397,7 +5126,7 @@ type UserInfo struct {
 
 func (x *UserInfo) Reset() {
 	*x = UserInfo{}
-	mi := &file_emx_proto_msgTypes[69]
+	mi := &file_emx_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4409,7 +5138,7 @@ func (x *UserInfo) String() string {
 func (*UserInfo) ProtoMessage() {}
 
 func (x *UserInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[69]
+	mi := &file_emx_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4422,7 +5151,7 @@ func (x *UserInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserInfo.ProtoReflect.Descriptor instead.
 func (*UserInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{69}
+	return file_emx_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *UserInfo) GetId() uint32 {
@@ -4490,7 +5219,7 @@ type InboundUserReply struct {
 
 func (x *InboundUserReply) Reset() {
 	*x = InboundUserReply{}
-	mi := &file_emx_proto_msgTypes[70]
+	mi := &file_emx_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4502,7 +5231,7 @@ func (x *InboundUserReply) String() string {
 func (*InboundUserReply) ProtoMessage() {}
 
 func (x *InboundUserReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[70]
+	mi := &file_emx_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4515,7 +5244,7 @@ func (x *InboundUserReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundUserReply.ProtoReflect.Descriptor instead.
 func (*InboundUserReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{70}
+	return file_emx_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *InboundUserReply) GetUser() *UserInfo {
@@ -4534,7 +5263,7 @@ type InboundUserListReply struct {
 
 func (x *InboundUserListReply) Reset() {
 	*x = InboundUserListReply{}
-	mi := &file_emx_proto_msgTypes[71]
+	mi := &file_emx_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4546,7 +5275,7 @@ func (x *InboundUserListReply) String() string {
 func (*InboundUserListReply) ProtoMessage() {}
 
 func (x *InboundUserListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[71]
+	mi := &file_emx_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4559,7 +5288,7 @@ func (x *InboundUserListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundUserListReply.ProtoReflect.Descriptor instead.
 func (*InboundUserListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{71}
+	return file_emx_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *InboundUserListReply) GetUsers() []*UserInfo {
@@ -4577,14 +5306,18 @@ const file_emx_proto_rawDesc = "" +
 	"\x10XrayRestartReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"\x86\x01\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\xe8\x01\n" +
 	"\vTestRequest\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\rR\x02id\x12 \n" +
 	"\vfingerprint\x18\x03 \x01(\tR\vfingerprint\x12\x1f\n" +
 	"\vtimeout_sec\x18\x04 \x01(\x05R\n" +
 	"timeoutSec\x12\x10\n" +
-	"\x03url\x18\x05 \x01(\tR\x03url\"\x87\x01\n" +
+	"\x03url\x18\x05 \x01(\tR\x03url\x12\x1c\n" +
+	"\taddresses\x18\x06 \x03(\tR\taddresses\x12\x10\n" +
+	"\x03via\x18\a \x01(\tR\x03via\x12\x14\n" +
+	"\x05spoof\x18\t \x01(\tR\x05spoof\x12\x1a\n" +
+	"\bdownload\x18\b \x01(\bR\bdownload\"\x87\x01\n" +
 	"\n" +
 	"TestResult\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
@@ -4604,7 +5337,18 @@ const file_emx_proto_rawDesc = "" +
 	"\bstrategy\x18\x05 \x01(\tR\bstrategy\":\n" +
 	"\rRenameRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x19\n" +
-	"\bnew_name\x18\x02 \x01(\tR\anewName\"=\n" +
+	"\bnew_name\x18\x02 \x01(\tR\anewName\"g\n" +
+	"\x13EntryAddressRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\rR\x02id\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x10\n" +
+	"\x03via\x18\x03 \x01(\tR\x03via\x12\x14\n" +
+	"\x05spoof\x18\x04 \x01(\tR\x05spoof\"5\n" +
+	"\x11EntrySpoofRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\rR\x02id\x12\x10\n" +
+	"\x03sni\x18\x02 \x01(\tR\x03sni\"3\n" +
+	"\x0fEntryViaRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\rR\x02id\x12\x10\n" +
+	"\x03via\x18\x02 \x01(\tR\x03via\"=\n" +
 	"\x11SetEnabledRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"\x90\x01\n" +
@@ -4843,7 +5587,7 @@ const file_emx_proto_rawDesc = "" +
 	"\routbound_json\x18\x03 \x01(\tR\foutboundJson\x12\x16\n" +
 	"\x06dialer\x18\x04 \x01(\tR\x06dialer\x12\x18\n" +
 	"\aenabled\x18\x05 \x01(\bR\aenabled\x12\x10\n" +
-	"\x03mux\x18\x06 \x01(\bR\x03mux\"\x8e\x02\n" +
+	"\x03mux\x18\x06 \x01(\bR\x03mux\"\xb6\x02\n" +
 	"\tEntryInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -4856,7 +5600,9 @@ const file_emx_proto_rawDesc = "" +
 	"\n" +
 	"share_link\x18\t \x01(\tR\tshareLink\x12&\n" +
 	"\x0fshare_link_note\x18\n" +
-	" \x01(\tR\rshareLinkNote\"5\n" +
+	" \x01(\tR\rshareLinkNote\x12\x14\n" +
+	"\x05spoof\x18\f \x01(\tR\x05spoof\x12\x10\n" +
+	"\x03via\x18\v \x01(\tR\x03via\"5\n" +
 	"\n" +
 	"EntryReply\x12'\n" +
 	"\x05entry\x18\x01 \x01(\v2\x11.emx.v1.EntryInfoR\x05entry\"=\n" +
@@ -4898,7 +5644,45 @@ const file_emx_proto_rawDesc = "" +
 	"\ainbound\x18\x01 \x01(\v2\x13.emx.v1.InboundInfoR\ainbound\">\n" +
 	"\x14InboundTargetRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x16\n" +
-	"\x06target\x18\x02 \x01(\tR\x06target\"d\n" +
+	"\x06target\x18\x02 \x01(\tR\x06target\"\x90\x02\n" +
+	"\aVpnInfo\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x17\n" +
+	"\awant_up\x18\x04 \x01(\bR\x06wantUp\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\x12\x14\n" +
+	"\x05iface\x18\x06 \x01(\tR\x05iface\x12\x12\n" +
+	"\x04addr\x18\a \x01(\tR\x04addr\x12\x14\n" +
+	"\x05since\x18\b \x01(\x03R\x05since\x12\x14\n" +
+	"\x05error\x18\t \x01(\tR\x05error\x12\x1b\n" +
+	"\tretry_sec\x18\n" +
+	" \x01(\x05R\bretrySec\x12#\n" +
+	"\rdefault_route\x18\v \x01(\bR\fdefaultRoute\"3\n" +
+	"\fVpnListReply\x12#\n" +
+	"\x04vpns\x18\x01 \x03(\v2\x0f.emx.v1.VpnInfoR\x04vpns\"b\n" +
+	"\fVpnCandidate\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x12\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"J\n" +
+	"\x12VpnCandidatesReply\x124\n" +
+	"\n" +
+	"candidates\x18\x01 \x03(\v2\x14.emx.v1.VpnCandidateR\n" +
+	"candidates\"u\n" +
+	"\rVpnAddRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12 \n" +
+	"\vopenconnect\x18\x03 \x01(\tR\vopenconnect\x12\x1a\n" +
+	"\bpassword\x18\x04 \x01(\tR\bpassword\"D\n" +
+	"\x12VpnPasswordRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\"$\n" +
+	"\x0eVpnNameRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"[\n" +
+	"\x11VpnControlRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06action\x18\x02 \x01(\tR\x06action\x12\x1a\n" +
+	"\bservices\x18\x03 \x01(\bR\bservices\"d\n" +
 	"\fNetInterface\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05addrs\x18\x02 \x03(\tR\x05addrs\x12\x0e\n" +
@@ -4928,7 +5712,7 @@ const file_emx_proto_rawDesc = "" +
 	"\x10InboundUserReply\x12$\n" +
 	"\x04user\x18\x01 \x01(\v2\x10.emx.v1.UserInfoR\x04user\">\n" +
 	"\x14InboundUserListReply\x12&\n" +
-	"\x05users\x18\x01 \x03(\v2\x10.emx.v1.UserInfoR\x05users2\xf9\x17\n" +
+	"\x05users\x18\x01 \x03(\v2\x10.emx.v1.UserInfoR\x05users2\x82\x1c\n" +
 	"\x06Daemon\x12.\n" +
 	"\x04Ping\x12\x13.emx.v1.PingRequest\x1a\x11.emx.v1.PingReply\x124\n" +
 	"\x06Status\x12\x15.emx.v1.StatusRequest\x1a\x13.emx.v1.StatusReply\x12:\n" +
@@ -4948,7 +5732,10 @@ const file_emx_proto_rawDesc = "" +
 	"\vEntryRename\x12\x15.emx.v1.RenameRequest\x1a\r.emx.v1.Empty\x12>\n" +
 	"\x0eEntryDuplicate\x12\x18.emx.v1.DuplicateRequest\x1a\x12.emx.v1.EntryReply\x128\n" +
 	"\x0eEntryGetConfig\x12\x11.emx.v1.IdRequest\x1a\x13.emx.v1.ConfigReply\x12>\n" +
-	"\x0eEntrySetConfig\x12\x18.emx.v1.SetConfigRequest\x1a\x12.emx.v1.EntryReply\x12<\n" +
+	"\x0eEntrySetConfig\x12\x18.emx.v1.SetConfigRequest\x1a\x12.emx.v1.EntryReply\x12B\n" +
+	"\x0fEntrySetAddress\x12\x1b.emx.v1.EntryAddressRequest\x1a\x12.emx.v1.EntryReply\x12>\n" +
+	"\rEntrySetSpoof\x12\x19.emx.v1.EntrySpoofRequest\x1a\x12.emx.v1.EntryReply\x12:\n" +
+	"\vEntrySetVia\x12\x17.emx.v1.EntryViaRequest\x1a\x12.emx.v1.EntryReply\x12<\n" +
 	"\vEntrySetMux\x12\x19.emx.v1.SetEnabledRequest\x1a\x12.emx.v1.EntryReply\x12@\n" +
 	"\x0eEntrySetDialer\x12\x1a.emx.v1.EntryDialerRequest\x1a\x12.emx.v1.EntryReply\x12I\n" +
 	"\x0fEntryBulkDialer\x12\x1e.emx.v1.EntryBulkDialerRequest\x1a\x16.emx.v1.EntryListReply\x12=\n" +
@@ -4962,7 +5749,14 @@ const file_emx_proto_rawDesc = "" +
 	"\x11InboundSetEnabled\x12\x19.emx.v1.SetEnabledRequest\x1a\x14.emx.v1.InboundReply\x12F\n" +
 	"\x10InboundSetTarget\x12\x1c.emx.v1.InboundTargetRequest\x1a\x14.emx.v1.InboundReply\x124\n" +
 	"\n" +
-	"Interfaces\x12\r.emx.v1.Empty\x1a\x17.emx.v1.InterfacesReply\x12I\n" +
+	"Interfaces\x12\r.emx.v1.Empty\x1a\x17.emx.v1.InterfacesReply\x12.\n" +
+	"\aVpnList\x12\r.emx.v1.Empty\x1a\x14.emx.v1.VpnListReply\x12:\n" +
+	"\rVpnCandidates\x12\r.emx.v1.Empty\x1a\x1a.emx.v1.VpnCandidatesReply\x120\n" +
+	"\x06VpnAdd\x12\x15.emx.v1.VpnAddRequest\x1a\x0f.emx.v1.VpnInfo\x122\n" +
+	"\tVpnRemove\x12\x16.emx.v1.VpnNameRequest\x1a\r.emx.v1.Empty\x12;\n" +
+	"\x0eVpnSetPassword\x12\x1a.emx.v1.VpnPasswordRequest\x1a\r.emx.v1.Empty\x128\n" +
+	"\n" +
+	"VpnControl\x12\x19.emx.v1.VpnControlRequest\x1a\x0f.emx.v1.VpnInfo\x12I\n" +
 	"\x0eInboundUserAdd\x12\x1d.emx.v1.InboundUserAddRequest\x1a\x18.emx.v1.InboundUserReply\x12B\n" +
 	"\x0fInboundUserList\x12\x11.emx.v1.IdRequest\x1a\x1c.emx.v1.InboundUserListReply\x125\n" +
 	"\x11InboundUserRemove\x12\x11.emx.v1.IdRequest\x1a\r.emx.v1.Empty\x12A\n" +
@@ -4999,7 +5793,7 @@ func file_emx_proto_rawDescGZIP() []byte {
 	return file_emx_proto_rawDescData
 }
 
-var file_emx_proto_msgTypes = make([]protoimpl.MessageInfo, 72)
+var file_emx_proto_msgTypes = make([]protoimpl.MessageInfo, 83)
 var file_emx_proto_goTypes = []any{
 	(*XrayRestartReply)(nil),        // 0: emx.v1.XrayRestartReply
 	(*TestRequest)(nil),             // 1: emx.v1.TestRequest
@@ -5007,204 +5801,235 @@ var file_emx_proto_goTypes = []any{
 	(*TestReply)(nil),               // 3: emx.v1.TestReply
 	(*SubOptionsRequest)(nil),       // 4: emx.v1.SubOptionsRequest
 	(*RenameRequest)(nil),           // 5: emx.v1.RenameRequest
-	(*SetEnabledRequest)(nil),       // 6: emx.v1.SetEnabledRequest
-	(*WinnerInfo)(nil),              // 7: emx.v1.WinnerInfo
-	(*WinnersReply)(nil),            // 8: emx.v1.WinnersReply
-	(*PoolHealthRequest)(nil),       // 9: emx.v1.PoolHealthRequest
-	(*PoolHealthNode)(nil),          // 10: emx.v1.PoolHealthNode
-	(*PoolHealthPool)(nil),          // 11: emx.v1.PoolHealthPool
-	(*PoolHealthReply)(nil),         // 12: emx.v1.PoolHealthReply
-	(*TrafficRequest)(nil),          // 13: emx.v1.TrafficRequest
-	(*TrafficItem)(nil),             // 14: emx.v1.TrafficItem
-	(*TrafficReply)(nil),            // 15: emx.v1.TrafficReply
-	(*LiveItem)(nil),                // 16: emx.v1.LiveItem
-	(*TrafficLiveReply)(nil),        // 17: emx.v1.TrafficLiveReply
-	(*TrafficRetentionRequest)(nil), // 18: emx.v1.TrafficRetentionRequest
-	(*TrafficRetentionReply)(nil),   // 19: emx.v1.TrafficRetentionReply
-	(*SubAddRequest)(nil),           // 20: emx.v1.SubAddRequest
-	(*SubInfo)(nil),                 // 21: emx.v1.SubInfo
-	(*SubReply)(nil),                // 22: emx.v1.SubReply
-	(*SubListReply)(nil),            // 23: emx.v1.SubListReply
-	(*SubRefreshRequest)(nil),       // 24: emx.v1.SubRefreshRequest
-	(*SubRefreshReply)(nil),         // 25: emx.v1.SubRefreshReply
-	(*NodeInfo)(nil),                // 26: emx.v1.NodeInfo
-	(*SubNodesReply)(nil),           // 27: emx.v1.SubNodesReply
-	(*SubNodeDisabledRequest)(nil),  // 28: emx.v1.SubNodeDisabledRequest
-	(*SubNodePinnedRequest)(nil),    // 29: emx.v1.SubNodePinnedRequest
-	(*Empty)(nil),                   // 30: emx.v1.Empty
-	(*IdRequest)(nil),               // 31: emx.v1.IdRequest
-	(*DuplicateRequest)(nil),        // 32: emx.v1.DuplicateRequest
-	(*ConfigReply)(nil),             // 33: emx.v1.ConfigReply
-	(*EntryDialerRequest)(nil),      // 34: emx.v1.EntryDialerRequest
-	(*EntryBulkDialerRequest)(nil),  // 35: emx.v1.EntryBulkDialerRequest
-	(*SetConfigRequest)(nil),        // 36: emx.v1.SetConfigRequest
-	(*ImportRequest)(nil),           // 37: emx.v1.ImportRequest
-	(*ImportReply)(nil),             // 38: emx.v1.ImportReply
-	(*PingRequest)(nil),             // 39: emx.v1.PingRequest
-	(*PingReply)(nil),               // 40: emx.v1.PingReply
-	(*StatusRequest)(nil),           // 41: emx.v1.StatusRequest
-	(*StatusReply)(nil),             // 42: emx.v1.StatusReply
-	(*XrayState)(nil),               // 43: emx.v1.XrayState
-	(*ShutdownRequest)(nil),         // 44: emx.v1.ShutdownRequest
-	(*ShutdownReply)(nil),           // 45: emx.v1.ShutdownReply
-	(*LogLevelRequest)(nil),         // 46: emx.v1.LogLevelRequest
-	(*LogLevelReply)(nil),           // 47: emx.v1.LogLevelReply
-	(*ProbeIntervalRequest)(nil),    // 48: emx.v1.ProbeIntervalRequest
-	(*ProbeIntervalReply)(nil),      // 49: emx.v1.ProbeIntervalReply
-	(*AutoTuning)(nil),              // 50: emx.v1.AutoTuning
-	(*AutoStrategyRequest)(nil),     // 51: emx.v1.AutoStrategyRequest
-	(*AutoStrategyReply)(nil),       // 52: emx.v1.AutoStrategyReply
-	(*LogCapRequest)(nil),           // 53: emx.v1.LogCapRequest
-	(*LogCapReply)(nil),             // 54: emx.v1.LogCapReply
-	(*Template)(nil),                // 55: emx.v1.Template
-	(*TemplateListReply)(nil),       // 56: emx.v1.TemplateListReply
-	(*EntryAddRequest)(nil),         // 57: emx.v1.EntryAddRequest
-	(*EntryInfo)(nil),               // 58: emx.v1.EntryInfo
-	(*EntryReply)(nil),              // 59: emx.v1.EntryReply
-	(*EntryListReply)(nil),          // 60: emx.v1.EntryListReply
-	(*InboundAddRequest)(nil),       // 61: emx.v1.InboundAddRequest
-	(*InboundInfo)(nil),             // 62: emx.v1.InboundInfo
-	(*InboundReply)(nil),            // 63: emx.v1.InboundReply
-	(*InboundTargetRequest)(nil),    // 64: emx.v1.InboundTargetRequest
-	(*NetInterface)(nil),            // 65: emx.v1.NetInterface
-	(*InterfacesReply)(nil),         // 66: emx.v1.InterfacesReply
-	(*InboundListReply)(nil),        // 67: emx.v1.InboundListReply
-	(*InboundUserAddRequest)(nil),   // 68: emx.v1.InboundUserAddRequest
-	(*UserInfo)(nil),                // 69: emx.v1.UserInfo
-	(*InboundUserReply)(nil),        // 70: emx.v1.InboundUserReply
-	(*InboundUserListReply)(nil),    // 71: emx.v1.InboundUserListReply
+	(*EntryAddressRequest)(nil),     // 6: emx.v1.EntryAddressRequest
+	(*EntrySpoofRequest)(nil),       // 7: emx.v1.EntrySpoofRequest
+	(*EntryViaRequest)(nil),         // 8: emx.v1.EntryViaRequest
+	(*SetEnabledRequest)(nil),       // 9: emx.v1.SetEnabledRequest
+	(*WinnerInfo)(nil),              // 10: emx.v1.WinnerInfo
+	(*WinnersReply)(nil),            // 11: emx.v1.WinnersReply
+	(*PoolHealthRequest)(nil),       // 12: emx.v1.PoolHealthRequest
+	(*PoolHealthNode)(nil),          // 13: emx.v1.PoolHealthNode
+	(*PoolHealthPool)(nil),          // 14: emx.v1.PoolHealthPool
+	(*PoolHealthReply)(nil),         // 15: emx.v1.PoolHealthReply
+	(*TrafficRequest)(nil),          // 16: emx.v1.TrafficRequest
+	(*TrafficItem)(nil),             // 17: emx.v1.TrafficItem
+	(*TrafficReply)(nil),            // 18: emx.v1.TrafficReply
+	(*LiveItem)(nil),                // 19: emx.v1.LiveItem
+	(*TrafficLiveReply)(nil),        // 20: emx.v1.TrafficLiveReply
+	(*TrafficRetentionRequest)(nil), // 21: emx.v1.TrafficRetentionRequest
+	(*TrafficRetentionReply)(nil),   // 22: emx.v1.TrafficRetentionReply
+	(*SubAddRequest)(nil),           // 23: emx.v1.SubAddRequest
+	(*SubInfo)(nil),                 // 24: emx.v1.SubInfo
+	(*SubReply)(nil),                // 25: emx.v1.SubReply
+	(*SubListReply)(nil),            // 26: emx.v1.SubListReply
+	(*SubRefreshRequest)(nil),       // 27: emx.v1.SubRefreshRequest
+	(*SubRefreshReply)(nil),         // 28: emx.v1.SubRefreshReply
+	(*NodeInfo)(nil),                // 29: emx.v1.NodeInfo
+	(*SubNodesReply)(nil),           // 30: emx.v1.SubNodesReply
+	(*SubNodeDisabledRequest)(nil),  // 31: emx.v1.SubNodeDisabledRequest
+	(*SubNodePinnedRequest)(nil),    // 32: emx.v1.SubNodePinnedRequest
+	(*Empty)(nil),                   // 33: emx.v1.Empty
+	(*IdRequest)(nil),               // 34: emx.v1.IdRequest
+	(*DuplicateRequest)(nil),        // 35: emx.v1.DuplicateRequest
+	(*ConfigReply)(nil),             // 36: emx.v1.ConfigReply
+	(*EntryDialerRequest)(nil),      // 37: emx.v1.EntryDialerRequest
+	(*EntryBulkDialerRequest)(nil),  // 38: emx.v1.EntryBulkDialerRequest
+	(*SetConfigRequest)(nil),        // 39: emx.v1.SetConfigRequest
+	(*ImportRequest)(nil),           // 40: emx.v1.ImportRequest
+	(*ImportReply)(nil),             // 41: emx.v1.ImportReply
+	(*PingRequest)(nil),             // 42: emx.v1.PingRequest
+	(*PingReply)(nil),               // 43: emx.v1.PingReply
+	(*StatusRequest)(nil),           // 44: emx.v1.StatusRequest
+	(*StatusReply)(nil),             // 45: emx.v1.StatusReply
+	(*XrayState)(nil),               // 46: emx.v1.XrayState
+	(*ShutdownRequest)(nil),         // 47: emx.v1.ShutdownRequest
+	(*ShutdownReply)(nil),           // 48: emx.v1.ShutdownReply
+	(*LogLevelRequest)(nil),         // 49: emx.v1.LogLevelRequest
+	(*LogLevelReply)(nil),           // 50: emx.v1.LogLevelReply
+	(*ProbeIntervalRequest)(nil),    // 51: emx.v1.ProbeIntervalRequest
+	(*ProbeIntervalReply)(nil),      // 52: emx.v1.ProbeIntervalReply
+	(*AutoTuning)(nil),              // 53: emx.v1.AutoTuning
+	(*AutoStrategyRequest)(nil),     // 54: emx.v1.AutoStrategyRequest
+	(*AutoStrategyReply)(nil),       // 55: emx.v1.AutoStrategyReply
+	(*LogCapRequest)(nil),           // 56: emx.v1.LogCapRequest
+	(*LogCapReply)(nil),             // 57: emx.v1.LogCapReply
+	(*Template)(nil),                // 58: emx.v1.Template
+	(*TemplateListReply)(nil),       // 59: emx.v1.TemplateListReply
+	(*EntryAddRequest)(nil),         // 60: emx.v1.EntryAddRequest
+	(*EntryInfo)(nil),               // 61: emx.v1.EntryInfo
+	(*EntryReply)(nil),              // 62: emx.v1.EntryReply
+	(*EntryListReply)(nil),          // 63: emx.v1.EntryListReply
+	(*InboundAddRequest)(nil),       // 64: emx.v1.InboundAddRequest
+	(*InboundInfo)(nil),             // 65: emx.v1.InboundInfo
+	(*InboundReply)(nil),            // 66: emx.v1.InboundReply
+	(*InboundTargetRequest)(nil),    // 67: emx.v1.InboundTargetRequest
+	(*VpnInfo)(nil),                 // 68: emx.v1.VpnInfo
+	(*VpnListReply)(nil),            // 69: emx.v1.VpnListReply
+	(*VpnCandidate)(nil),            // 70: emx.v1.VpnCandidate
+	(*VpnCandidatesReply)(nil),      // 71: emx.v1.VpnCandidatesReply
+	(*VpnAddRequest)(nil),           // 72: emx.v1.VpnAddRequest
+	(*VpnPasswordRequest)(nil),      // 73: emx.v1.VpnPasswordRequest
+	(*VpnNameRequest)(nil),          // 74: emx.v1.VpnNameRequest
+	(*VpnControlRequest)(nil),       // 75: emx.v1.VpnControlRequest
+	(*NetInterface)(nil),            // 76: emx.v1.NetInterface
+	(*InterfacesReply)(nil),         // 77: emx.v1.InterfacesReply
+	(*InboundListReply)(nil),        // 78: emx.v1.InboundListReply
+	(*InboundUserAddRequest)(nil),   // 79: emx.v1.InboundUserAddRequest
+	(*UserInfo)(nil),                // 80: emx.v1.UserInfo
+	(*InboundUserReply)(nil),        // 81: emx.v1.InboundUserReply
+	(*InboundUserListReply)(nil),    // 82: emx.v1.InboundUserListReply
 }
 var file_emx_proto_depIdxs = []int32{
 	2,  // 0: emx.v1.TestReply.results:type_name -> emx.v1.TestResult
-	7,  // 1: emx.v1.WinnersReply.winners:type_name -> emx.v1.WinnerInfo
-	10, // 2: emx.v1.PoolHealthPool.nodes:type_name -> emx.v1.PoolHealthNode
-	11, // 3: emx.v1.PoolHealthReply.pools:type_name -> emx.v1.PoolHealthPool
-	14, // 4: emx.v1.TrafficReply.inbounds:type_name -> emx.v1.TrafficItem
-	14, // 5: emx.v1.TrafficReply.outbounds:type_name -> emx.v1.TrafficItem
-	16, // 6: emx.v1.TrafficLiveReply.items:type_name -> emx.v1.LiveItem
-	21, // 7: emx.v1.SubReply.sub:type_name -> emx.v1.SubInfo
-	21, // 8: emx.v1.SubListReply.subs:type_name -> emx.v1.SubInfo
-	26, // 9: emx.v1.SubNodesReply.nodes:type_name -> emx.v1.NodeInfo
-	34, // 10: emx.v1.EntryBulkDialerRequest.items:type_name -> emx.v1.EntryDialerRequest
-	43, // 11: emx.v1.StatusReply.xray:type_name -> emx.v1.XrayState
-	50, // 12: emx.v1.AutoStrategyRequest.set:type_name -> emx.v1.AutoTuning
-	50, // 13: emx.v1.AutoStrategyReply.tuning:type_name -> emx.v1.AutoTuning
-	50, // 14: emx.v1.AutoStrategyReply.defaults:type_name -> emx.v1.AutoTuning
-	55, // 15: emx.v1.TemplateListReply.templates:type_name -> emx.v1.Template
-	58, // 16: emx.v1.EntryReply.entry:type_name -> emx.v1.EntryInfo
-	58, // 17: emx.v1.EntryListReply.entries:type_name -> emx.v1.EntryInfo
-	62, // 18: emx.v1.InboundReply.inbound:type_name -> emx.v1.InboundInfo
-	65, // 19: emx.v1.InterfacesReply.interfaces:type_name -> emx.v1.NetInterface
-	62, // 20: emx.v1.InboundListReply.inbounds:type_name -> emx.v1.InboundInfo
-	69, // 21: emx.v1.InboundUserReply.user:type_name -> emx.v1.UserInfo
-	69, // 22: emx.v1.InboundUserListReply.users:type_name -> emx.v1.UserInfo
-	39, // 23: emx.v1.Daemon.Ping:input_type -> emx.v1.PingRequest
-	41, // 24: emx.v1.Daemon.Status:input_type -> emx.v1.StatusRequest
-	44, // 25: emx.v1.Daemon.Shutdown:input_type -> emx.v1.ShutdownRequest
-	30, // 26: emx.v1.Daemon.XrayRestart:input_type -> emx.v1.Empty
-	1,  // 27: emx.v1.Daemon.Test:input_type -> emx.v1.TestRequest
-	30, // 28: emx.v1.Daemon.XrayConfig:input_type -> emx.v1.Empty
-	46, // 29: emx.v1.Daemon.LogLevel:input_type -> emx.v1.LogLevelRequest
-	53, // 30: emx.v1.Daemon.LogCap:input_type -> emx.v1.LogCapRequest
-	48, // 31: emx.v1.Daemon.ProbeInterval:input_type -> emx.v1.ProbeIntervalRequest
-	51, // 32: emx.v1.Daemon.AutoStrategy:input_type -> emx.v1.AutoStrategyRequest
-	30, // 33: emx.v1.Daemon.TemplateList:input_type -> emx.v1.Empty
-	57, // 34: emx.v1.Daemon.EntryAdd:input_type -> emx.v1.EntryAddRequest
-	30, // 35: emx.v1.Daemon.EntryList:input_type -> emx.v1.Empty
-	31, // 36: emx.v1.Daemon.EntryRemove:input_type -> emx.v1.IdRequest
-	5,  // 37: emx.v1.Daemon.EntryRename:input_type -> emx.v1.RenameRequest
-	32, // 38: emx.v1.Daemon.EntryDuplicate:input_type -> emx.v1.DuplicateRequest
-	31, // 39: emx.v1.Daemon.EntryGetConfig:input_type -> emx.v1.IdRequest
-	36, // 40: emx.v1.Daemon.EntrySetConfig:input_type -> emx.v1.SetConfigRequest
-	6,  // 41: emx.v1.Daemon.EntrySetMux:input_type -> emx.v1.SetEnabledRequest
-	34, // 42: emx.v1.Daemon.EntrySetDialer:input_type -> emx.v1.EntryDialerRequest
-	35, // 43: emx.v1.Daemon.EntryBulkDialer:input_type -> emx.v1.EntryBulkDialerRequest
-	61, // 44: emx.v1.Daemon.InboundAdd:input_type -> emx.v1.InboundAddRequest
-	30, // 45: emx.v1.Daemon.InboundList:input_type -> emx.v1.Empty
-	31, // 46: emx.v1.Daemon.InboundRemove:input_type -> emx.v1.IdRequest
-	32, // 47: emx.v1.Daemon.InboundDuplicate:input_type -> emx.v1.DuplicateRequest
-	31, // 48: emx.v1.Daemon.InboundGetConfig:input_type -> emx.v1.IdRequest
-	36, // 49: emx.v1.Daemon.InboundSetConfig:input_type -> emx.v1.SetConfigRequest
-	6,  // 50: emx.v1.Daemon.InboundSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	64, // 51: emx.v1.Daemon.InboundSetTarget:input_type -> emx.v1.InboundTargetRequest
-	30, // 52: emx.v1.Daemon.Interfaces:input_type -> emx.v1.Empty
-	68, // 53: emx.v1.Daemon.InboundUserAdd:input_type -> emx.v1.InboundUserAddRequest
-	31, // 54: emx.v1.Daemon.InboundUserList:input_type -> emx.v1.IdRequest
-	31, // 55: emx.v1.Daemon.InboundUserRemove:input_type -> emx.v1.IdRequest
-	6,  // 56: emx.v1.Daemon.InboundUserSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	30, // 57: emx.v1.Daemon.Winners:input_type -> emx.v1.Empty
-	9,  // 58: emx.v1.Daemon.PoolHealth:input_type -> emx.v1.PoolHealthRequest
-	13, // 59: emx.v1.Daemon.Traffic:input_type -> emx.v1.TrafficRequest
-	30, // 60: emx.v1.Daemon.TrafficLive:input_type -> emx.v1.Empty
-	18, // 61: emx.v1.Daemon.TrafficRetention:input_type -> emx.v1.TrafficRetentionRequest
-	30, // 62: emx.v1.Daemon.ExportConfig:input_type -> emx.v1.Empty
-	37, // 63: emx.v1.Daemon.ImportConfig:input_type -> emx.v1.ImportRequest
-	20, // 64: emx.v1.Daemon.SubAdd:input_type -> emx.v1.SubAddRequest
-	30, // 65: emx.v1.Daemon.SubList:input_type -> emx.v1.Empty
-	31, // 66: emx.v1.Daemon.SubRemove:input_type -> emx.v1.IdRequest
-	6,  // 67: emx.v1.Daemon.SubSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	24, // 68: emx.v1.Daemon.SubRefresh:input_type -> emx.v1.SubRefreshRequest
-	31, // 69: emx.v1.Daemon.SubNodes:input_type -> emx.v1.IdRequest
-	28, // 70: emx.v1.Daemon.SubSetNodeDisabled:input_type -> emx.v1.SubNodeDisabledRequest
-	29, // 71: emx.v1.Daemon.SubSetNodePinned:input_type -> emx.v1.SubNodePinnedRequest
-	5,  // 72: emx.v1.Daemon.SubRename:input_type -> emx.v1.RenameRequest
-	4,  // 73: emx.v1.Daemon.SubSetOptions:input_type -> emx.v1.SubOptionsRequest
-	40, // 74: emx.v1.Daemon.Ping:output_type -> emx.v1.PingReply
-	42, // 75: emx.v1.Daemon.Status:output_type -> emx.v1.StatusReply
-	45, // 76: emx.v1.Daemon.Shutdown:output_type -> emx.v1.ShutdownReply
-	0,  // 77: emx.v1.Daemon.XrayRestart:output_type -> emx.v1.XrayRestartReply
-	3,  // 78: emx.v1.Daemon.Test:output_type -> emx.v1.TestReply
-	33, // 79: emx.v1.Daemon.XrayConfig:output_type -> emx.v1.ConfigReply
-	47, // 80: emx.v1.Daemon.LogLevel:output_type -> emx.v1.LogLevelReply
-	54, // 81: emx.v1.Daemon.LogCap:output_type -> emx.v1.LogCapReply
-	49, // 82: emx.v1.Daemon.ProbeInterval:output_type -> emx.v1.ProbeIntervalReply
-	52, // 83: emx.v1.Daemon.AutoStrategy:output_type -> emx.v1.AutoStrategyReply
-	56, // 84: emx.v1.Daemon.TemplateList:output_type -> emx.v1.TemplateListReply
-	59, // 85: emx.v1.Daemon.EntryAdd:output_type -> emx.v1.EntryReply
-	60, // 86: emx.v1.Daemon.EntryList:output_type -> emx.v1.EntryListReply
-	30, // 87: emx.v1.Daemon.EntryRemove:output_type -> emx.v1.Empty
-	30, // 88: emx.v1.Daemon.EntryRename:output_type -> emx.v1.Empty
-	59, // 89: emx.v1.Daemon.EntryDuplicate:output_type -> emx.v1.EntryReply
-	33, // 90: emx.v1.Daemon.EntryGetConfig:output_type -> emx.v1.ConfigReply
-	59, // 91: emx.v1.Daemon.EntrySetConfig:output_type -> emx.v1.EntryReply
-	59, // 92: emx.v1.Daemon.EntrySetMux:output_type -> emx.v1.EntryReply
-	59, // 93: emx.v1.Daemon.EntrySetDialer:output_type -> emx.v1.EntryReply
-	60, // 94: emx.v1.Daemon.EntryBulkDialer:output_type -> emx.v1.EntryListReply
-	63, // 95: emx.v1.Daemon.InboundAdd:output_type -> emx.v1.InboundReply
-	67, // 96: emx.v1.Daemon.InboundList:output_type -> emx.v1.InboundListReply
-	30, // 97: emx.v1.Daemon.InboundRemove:output_type -> emx.v1.Empty
-	63, // 98: emx.v1.Daemon.InboundDuplicate:output_type -> emx.v1.InboundReply
-	33, // 99: emx.v1.Daemon.InboundGetConfig:output_type -> emx.v1.ConfigReply
-	63, // 100: emx.v1.Daemon.InboundSetConfig:output_type -> emx.v1.InboundReply
-	63, // 101: emx.v1.Daemon.InboundSetEnabled:output_type -> emx.v1.InboundReply
-	63, // 102: emx.v1.Daemon.InboundSetTarget:output_type -> emx.v1.InboundReply
-	66, // 103: emx.v1.Daemon.Interfaces:output_type -> emx.v1.InterfacesReply
-	70, // 104: emx.v1.Daemon.InboundUserAdd:output_type -> emx.v1.InboundUserReply
-	71, // 105: emx.v1.Daemon.InboundUserList:output_type -> emx.v1.InboundUserListReply
-	30, // 106: emx.v1.Daemon.InboundUserRemove:output_type -> emx.v1.Empty
-	30, // 107: emx.v1.Daemon.InboundUserSetEnabled:output_type -> emx.v1.Empty
-	8,  // 108: emx.v1.Daemon.Winners:output_type -> emx.v1.WinnersReply
-	12, // 109: emx.v1.Daemon.PoolHealth:output_type -> emx.v1.PoolHealthReply
-	15, // 110: emx.v1.Daemon.Traffic:output_type -> emx.v1.TrafficReply
-	17, // 111: emx.v1.Daemon.TrafficLive:output_type -> emx.v1.TrafficLiveReply
-	19, // 112: emx.v1.Daemon.TrafficRetention:output_type -> emx.v1.TrafficRetentionReply
-	33, // 113: emx.v1.Daemon.ExportConfig:output_type -> emx.v1.ConfigReply
-	38, // 114: emx.v1.Daemon.ImportConfig:output_type -> emx.v1.ImportReply
-	22, // 115: emx.v1.Daemon.SubAdd:output_type -> emx.v1.SubReply
-	23, // 116: emx.v1.Daemon.SubList:output_type -> emx.v1.SubListReply
-	30, // 117: emx.v1.Daemon.SubRemove:output_type -> emx.v1.Empty
-	30, // 118: emx.v1.Daemon.SubSetEnabled:output_type -> emx.v1.Empty
-	25, // 119: emx.v1.Daemon.SubRefresh:output_type -> emx.v1.SubRefreshReply
-	27, // 120: emx.v1.Daemon.SubNodes:output_type -> emx.v1.SubNodesReply
-	30, // 121: emx.v1.Daemon.SubSetNodeDisabled:output_type -> emx.v1.Empty
-	30, // 122: emx.v1.Daemon.SubSetNodePinned:output_type -> emx.v1.Empty
-	30, // 123: emx.v1.Daemon.SubRename:output_type -> emx.v1.Empty
-	22, // 124: emx.v1.Daemon.SubSetOptions:output_type -> emx.v1.SubReply
-	74, // [74:125] is the sub-list for method output_type
-	23, // [23:74] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	10, // 1: emx.v1.WinnersReply.winners:type_name -> emx.v1.WinnerInfo
+	13, // 2: emx.v1.PoolHealthPool.nodes:type_name -> emx.v1.PoolHealthNode
+	14, // 3: emx.v1.PoolHealthReply.pools:type_name -> emx.v1.PoolHealthPool
+	17, // 4: emx.v1.TrafficReply.inbounds:type_name -> emx.v1.TrafficItem
+	17, // 5: emx.v1.TrafficReply.outbounds:type_name -> emx.v1.TrafficItem
+	19, // 6: emx.v1.TrafficLiveReply.items:type_name -> emx.v1.LiveItem
+	24, // 7: emx.v1.SubReply.sub:type_name -> emx.v1.SubInfo
+	24, // 8: emx.v1.SubListReply.subs:type_name -> emx.v1.SubInfo
+	29, // 9: emx.v1.SubNodesReply.nodes:type_name -> emx.v1.NodeInfo
+	37, // 10: emx.v1.EntryBulkDialerRequest.items:type_name -> emx.v1.EntryDialerRequest
+	46, // 11: emx.v1.StatusReply.xray:type_name -> emx.v1.XrayState
+	53, // 12: emx.v1.AutoStrategyRequest.set:type_name -> emx.v1.AutoTuning
+	53, // 13: emx.v1.AutoStrategyReply.tuning:type_name -> emx.v1.AutoTuning
+	53, // 14: emx.v1.AutoStrategyReply.defaults:type_name -> emx.v1.AutoTuning
+	58, // 15: emx.v1.TemplateListReply.templates:type_name -> emx.v1.Template
+	61, // 16: emx.v1.EntryReply.entry:type_name -> emx.v1.EntryInfo
+	61, // 17: emx.v1.EntryListReply.entries:type_name -> emx.v1.EntryInfo
+	65, // 18: emx.v1.InboundReply.inbound:type_name -> emx.v1.InboundInfo
+	68, // 19: emx.v1.VpnListReply.vpns:type_name -> emx.v1.VpnInfo
+	70, // 20: emx.v1.VpnCandidatesReply.candidates:type_name -> emx.v1.VpnCandidate
+	76, // 21: emx.v1.InterfacesReply.interfaces:type_name -> emx.v1.NetInterface
+	65, // 22: emx.v1.InboundListReply.inbounds:type_name -> emx.v1.InboundInfo
+	80, // 23: emx.v1.InboundUserReply.user:type_name -> emx.v1.UserInfo
+	80, // 24: emx.v1.InboundUserListReply.users:type_name -> emx.v1.UserInfo
+	42, // 25: emx.v1.Daemon.Ping:input_type -> emx.v1.PingRequest
+	44, // 26: emx.v1.Daemon.Status:input_type -> emx.v1.StatusRequest
+	47, // 27: emx.v1.Daemon.Shutdown:input_type -> emx.v1.ShutdownRequest
+	33, // 28: emx.v1.Daemon.XrayRestart:input_type -> emx.v1.Empty
+	1,  // 29: emx.v1.Daemon.Test:input_type -> emx.v1.TestRequest
+	33, // 30: emx.v1.Daemon.XrayConfig:input_type -> emx.v1.Empty
+	49, // 31: emx.v1.Daemon.LogLevel:input_type -> emx.v1.LogLevelRequest
+	56, // 32: emx.v1.Daemon.LogCap:input_type -> emx.v1.LogCapRequest
+	51, // 33: emx.v1.Daemon.ProbeInterval:input_type -> emx.v1.ProbeIntervalRequest
+	54, // 34: emx.v1.Daemon.AutoStrategy:input_type -> emx.v1.AutoStrategyRequest
+	33, // 35: emx.v1.Daemon.TemplateList:input_type -> emx.v1.Empty
+	60, // 36: emx.v1.Daemon.EntryAdd:input_type -> emx.v1.EntryAddRequest
+	33, // 37: emx.v1.Daemon.EntryList:input_type -> emx.v1.Empty
+	34, // 38: emx.v1.Daemon.EntryRemove:input_type -> emx.v1.IdRequest
+	5,  // 39: emx.v1.Daemon.EntryRename:input_type -> emx.v1.RenameRequest
+	35, // 40: emx.v1.Daemon.EntryDuplicate:input_type -> emx.v1.DuplicateRequest
+	34, // 41: emx.v1.Daemon.EntryGetConfig:input_type -> emx.v1.IdRequest
+	39, // 42: emx.v1.Daemon.EntrySetConfig:input_type -> emx.v1.SetConfigRequest
+	6,  // 43: emx.v1.Daemon.EntrySetAddress:input_type -> emx.v1.EntryAddressRequest
+	7,  // 44: emx.v1.Daemon.EntrySetSpoof:input_type -> emx.v1.EntrySpoofRequest
+	8,  // 45: emx.v1.Daemon.EntrySetVia:input_type -> emx.v1.EntryViaRequest
+	9,  // 46: emx.v1.Daemon.EntrySetMux:input_type -> emx.v1.SetEnabledRequest
+	37, // 47: emx.v1.Daemon.EntrySetDialer:input_type -> emx.v1.EntryDialerRequest
+	38, // 48: emx.v1.Daemon.EntryBulkDialer:input_type -> emx.v1.EntryBulkDialerRequest
+	64, // 49: emx.v1.Daemon.InboundAdd:input_type -> emx.v1.InboundAddRequest
+	33, // 50: emx.v1.Daemon.InboundList:input_type -> emx.v1.Empty
+	34, // 51: emx.v1.Daemon.InboundRemove:input_type -> emx.v1.IdRequest
+	35, // 52: emx.v1.Daemon.InboundDuplicate:input_type -> emx.v1.DuplicateRequest
+	34, // 53: emx.v1.Daemon.InboundGetConfig:input_type -> emx.v1.IdRequest
+	39, // 54: emx.v1.Daemon.InboundSetConfig:input_type -> emx.v1.SetConfigRequest
+	9,  // 55: emx.v1.Daemon.InboundSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	67, // 56: emx.v1.Daemon.InboundSetTarget:input_type -> emx.v1.InboundTargetRequest
+	33, // 57: emx.v1.Daemon.Interfaces:input_type -> emx.v1.Empty
+	33, // 58: emx.v1.Daemon.VpnList:input_type -> emx.v1.Empty
+	33, // 59: emx.v1.Daemon.VpnCandidates:input_type -> emx.v1.Empty
+	72, // 60: emx.v1.Daemon.VpnAdd:input_type -> emx.v1.VpnAddRequest
+	74, // 61: emx.v1.Daemon.VpnRemove:input_type -> emx.v1.VpnNameRequest
+	73, // 62: emx.v1.Daemon.VpnSetPassword:input_type -> emx.v1.VpnPasswordRequest
+	75, // 63: emx.v1.Daemon.VpnControl:input_type -> emx.v1.VpnControlRequest
+	79, // 64: emx.v1.Daemon.InboundUserAdd:input_type -> emx.v1.InboundUserAddRequest
+	34, // 65: emx.v1.Daemon.InboundUserList:input_type -> emx.v1.IdRequest
+	34, // 66: emx.v1.Daemon.InboundUserRemove:input_type -> emx.v1.IdRequest
+	9,  // 67: emx.v1.Daemon.InboundUserSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	33, // 68: emx.v1.Daemon.Winners:input_type -> emx.v1.Empty
+	12, // 69: emx.v1.Daemon.PoolHealth:input_type -> emx.v1.PoolHealthRequest
+	16, // 70: emx.v1.Daemon.Traffic:input_type -> emx.v1.TrafficRequest
+	33, // 71: emx.v1.Daemon.TrafficLive:input_type -> emx.v1.Empty
+	21, // 72: emx.v1.Daemon.TrafficRetention:input_type -> emx.v1.TrafficRetentionRequest
+	33, // 73: emx.v1.Daemon.ExportConfig:input_type -> emx.v1.Empty
+	40, // 74: emx.v1.Daemon.ImportConfig:input_type -> emx.v1.ImportRequest
+	23, // 75: emx.v1.Daemon.SubAdd:input_type -> emx.v1.SubAddRequest
+	33, // 76: emx.v1.Daemon.SubList:input_type -> emx.v1.Empty
+	34, // 77: emx.v1.Daemon.SubRemove:input_type -> emx.v1.IdRequest
+	9,  // 78: emx.v1.Daemon.SubSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	27, // 79: emx.v1.Daemon.SubRefresh:input_type -> emx.v1.SubRefreshRequest
+	34, // 80: emx.v1.Daemon.SubNodes:input_type -> emx.v1.IdRequest
+	31, // 81: emx.v1.Daemon.SubSetNodeDisabled:input_type -> emx.v1.SubNodeDisabledRequest
+	32, // 82: emx.v1.Daemon.SubSetNodePinned:input_type -> emx.v1.SubNodePinnedRequest
+	5,  // 83: emx.v1.Daemon.SubRename:input_type -> emx.v1.RenameRequest
+	4,  // 84: emx.v1.Daemon.SubSetOptions:input_type -> emx.v1.SubOptionsRequest
+	43, // 85: emx.v1.Daemon.Ping:output_type -> emx.v1.PingReply
+	45, // 86: emx.v1.Daemon.Status:output_type -> emx.v1.StatusReply
+	48, // 87: emx.v1.Daemon.Shutdown:output_type -> emx.v1.ShutdownReply
+	0,  // 88: emx.v1.Daemon.XrayRestart:output_type -> emx.v1.XrayRestartReply
+	3,  // 89: emx.v1.Daemon.Test:output_type -> emx.v1.TestReply
+	36, // 90: emx.v1.Daemon.XrayConfig:output_type -> emx.v1.ConfigReply
+	50, // 91: emx.v1.Daemon.LogLevel:output_type -> emx.v1.LogLevelReply
+	57, // 92: emx.v1.Daemon.LogCap:output_type -> emx.v1.LogCapReply
+	52, // 93: emx.v1.Daemon.ProbeInterval:output_type -> emx.v1.ProbeIntervalReply
+	55, // 94: emx.v1.Daemon.AutoStrategy:output_type -> emx.v1.AutoStrategyReply
+	59, // 95: emx.v1.Daemon.TemplateList:output_type -> emx.v1.TemplateListReply
+	62, // 96: emx.v1.Daemon.EntryAdd:output_type -> emx.v1.EntryReply
+	63, // 97: emx.v1.Daemon.EntryList:output_type -> emx.v1.EntryListReply
+	33, // 98: emx.v1.Daemon.EntryRemove:output_type -> emx.v1.Empty
+	33, // 99: emx.v1.Daemon.EntryRename:output_type -> emx.v1.Empty
+	62, // 100: emx.v1.Daemon.EntryDuplicate:output_type -> emx.v1.EntryReply
+	36, // 101: emx.v1.Daemon.EntryGetConfig:output_type -> emx.v1.ConfigReply
+	62, // 102: emx.v1.Daemon.EntrySetConfig:output_type -> emx.v1.EntryReply
+	62, // 103: emx.v1.Daemon.EntrySetAddress:output_type -> emx.v1.EntryReply
+	62, // 104: emx.v1.Daemon.EntrySetSpoof:output_type -> emx.v1.EntryReply
+	62, // 105: emx.v1.Daemon.EntrySetVia:output_type -> emx.v1.EntryReply
+	62, // 106: emx.v1.Daemon.EntrySetMux:output_type -> emx.v1.EntryReply
+	62, // 107: emx.v1.Daemon.EntrySetDialer:output_type -> emx.v1.EntryReply
+	63, // 108: emx.v1.Daemon.EntryBulkDialer:output_type -> emx.v1.EntryListReply
+	66, // 109: emx.v1.Daemon.InboundAdd:output_type -> emx.v1.InboundReply
+	78, // 110: emx.v1.Daemon.InboundList:output_type -> emx.v1.InboundListReply
+	33, // 111: emx.v1.Daemon.InboundRemove:output_type -> emx.v1.Empty
+	66, // 112: emx.v1.Daemon.InboundDuplicate:output_type -> emx.v1.InboundReply
+	36, // 113: emx.v1.Daemon.InboundGetConfig:output_type -> emx.v1.ConfigReply
+	66, // 114: emx.v1.Daemon.InboundSetConfig:output_type -> emx.v1.InboundReply
+	66, // 115: emx.v1.Daemon.InboundSetEnabled:output_type -> emx.v1.InboundReply
+	66, // 116: emx.v1.Daemon.InboundSetTarget:output_type -> emx.v1.InboundReply
+	77, // 117: emx.v1.Daemon.Interfaces:output_type -> emx.v1.InterfacesReply
+	69, // 118: emx.v1.Daemon.VpnList:output_type -> emx.v1.VpnListReply
+	71, // 119: emx.v1.Daemon.VpnCandidates:output_type -> emx.v1.VpnCandidatesReply
+	68, // 120: emx.v1.Daemon.VpnAdd:output_type -> emx.v1.VpnInfo
+	33, // 121: emx.v1.Daemon.VpnRemove:output_type -> emx.v1.Empty
+	33, // 122: emx.v1.Daemon.VpnSetPassword:output_type -> emx.v1.Empty
+	68, // 123: emx.v1.Daemon.VpnControl:output_type -> emx.v1.VpnInfo
+	81, // 124: emx.v1.Daemon.InboundUserAdd:output_type -> emx.v1.InboundUserReply
+	82, // 125: emx.v1.Daemon.InboundUserList:output_type -> emx.v1.InboundUserListReply
+	33, // 126: emx.v1.Daemon.InboundUserRemove:output_type -> emx.v1.Empty
+	33, // 127: emx.v1.Daemon.InboundUserSetEnabled:output_type -> emx.v1.Empty
+	11, // 128: emx.v1.Daemon.Winners:output_type -> emx.v1.WinnersReply
+	15, // 129: emx.v1.Daemon.PoolHealth:output_type -> emx.v1.PoolHealthReply
+	18, // 130: emx.v1.Daemon.Traffic:output_type -> emx.v1.TrafficReply
+	20, // 131: emx.v1.Daemon.TrafficLive:output_type -> emx.v1.TrafficLiveReply
+	22, // 132: emx.v1.Daemon.TrafficRetention:output_type -> emx.v1.TrafficRetentionReply
+	36, // 133: emx.v1.Daemon.ExportConfig:output_type -> emx.v1.ConfigReply
+	41, // 134: emx.v1.Daemon.ImportConfig:output_type -> emx.v1.ImportReply
+	25, // 135: emx.v1.Daemon.SubAdd:output_type -> emx.v1.SubReply
+	26, // 136: emx.v1.Daemon.SubList:output_type -> emx.v1.SubListReply
+	33, // 137: emx.v1.Daemon.SubRemove:output_type -> emx.v1.Empty
+	33, // 138: emx.v1.Daemon.SubSetEnabled:output_type -> emx.v1.Empty
+	28, // 139: emx.v1.Daemon.SubRefresh:output_type -> emx.v1.SubRefreshReply
+	30, // 140: emx.v1.Daemon.SubNodes:output_type -> emx.v1.SubNodesReply
+	33, // 141: emx.v1.Daemon.SubSetNodeDisabled:output_type -> emx.v1.Empty
+	33, // 142: emx.v1.Daemon.SubSetNodePinned:output_type -> emx.v1.Empty
+	33, // 143: emx.v1.Daemon.SubRename:output_type -> emx.v1.Empty
+	25, // 144: emx.v1.Daemon.SubSetOptions:output_type -> emx.v1.SubReply
+	85, // [85:145] is the sub-list for method output_type
+	25, // [25:85] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_emx_proto_init() }
@@ -5218,7 +6043,7 @@ func file_emx_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_emx_proto_rawDesc), len(file_emx_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   72,
+			NumMessages:   83,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

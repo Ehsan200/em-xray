@@ -71,6 +71,14 @@ func (s *Supervisor) CheckExits(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	// An exit whose VPN or interface is down is blocked on purpose, not stuck.
+	if entries, err = bindEntries(entries, s.egress, nil); err != nil {
+		return
+	}
+	via := map[string]bool{}
+	for _, e := range entries {
+		via[e.Name] = e.Via != ""
+	}
 	opts := xray.ProbeOptions{URL: s.chainURL, Timeout: s.pathTimeout, MinBytes: s.chainBytes()}
 	if opts.URL == "" {
 		opts.URL = ChainProbeURL
@@ -97,6 +105,9 @@ func (s *Supervisor) CheckExits(ctx context.Context) {
 			return // restarted meanwhile: says nothing about either process
 		}
 		act := st.next(v, pid, time.Now())
+		if act == exitRestart && via[x.Name] {
+			act = exitReconnect // its VPN may be what is broken; don't cut everyone off for it
+		}
 		switch {
 		case v == pathOK && st.failing:
 			s.log.Printf("exit check: %s works again", x.Name)
