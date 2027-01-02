@@ -210,7 +210,8 @@ func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.value = m.value[:len(m.value)-1]
 			}
 		case tea.KeyRunes, tea.KeySpace:
-			m.value += string(key.Runes)
+			// A pasted list has one item per line; this is a single line.
+			m.value += strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ").Replace(string(key.Runes))
 		}
 	}
 	return m, nil

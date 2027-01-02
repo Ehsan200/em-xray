@@ -325,19 +325,21 @@ emx scan -p 2087 --ips ranges.txt --all --rate 7000 -o cf_clean.json
 ```
 
 **In the TUI:** `emx` → **☁ Cloudflare IPs** (or an entry's **☁ Cloudflare IP**). Tick one or more entries,
-then choose where the addresses come from:
+then the ways out to try: the default route, your VPNs (stopped ones are connected) and tunnels emx
+doesn't manage, such as `tun0`. Each is scanned and tested by itself, since networks block different
+addresses. Then choose where the addresses come from:
 
 | | |
 |---|---|
 | Quick scan | one address per /24, until 10 carry traffic |
 | Thorough scan | 3 per /24, until 20 pass a 64 KB download, so throttled ones are left out |
 | Full scan | every address of your file or of Cloudflare, at the rate you set, saved as masscan JSON; your answers are offered again next time |
-| Enter addresses | IPs, CIDRs, `A-B` ranges or domains |
-| From a file | a `masscan -oJ` result or a list |
+| Enter addresses | IPs, CIDRs, `A-B` ranges or domains; a pasted list works too |
+| From a file | a list with an IP or range such as `192.0.2.0/24` per line, or a `masscan -oJ` result. Files in the current and home folders that hold one are offered |
 | Saved addresses | the ones that worked before by the same way out |
 
 They are tested through the entries themselves. With several entries, each address shows which of them
-it works with, and choosing one sets it on those. Esc stops a scan or test and carries on with what was
+it works with, and choosing one sets it on those, together with the way out it was found by. Esc stops a scan or test and carries on with what was
 found. A master's address can only be entered, not tested: its pool's nodes dial it. **Scan a port** is
 the full scan without an entry.
 

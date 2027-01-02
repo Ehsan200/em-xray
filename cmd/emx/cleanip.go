@@ -52,12 +52,15 @@ type cleanTarget struct {
 	id   uint32
 	name string
 	addr string // its address now
+	via  string // its way out now
 	o    scanOpts
 }
 
-// cleanAddr is an address and the entries that worked through it.
+// cleanAddr is an address, the way out it was reached by and the entries that
+// worked through it.
 type cleanAddr struct {
 	addr string
+	via  string
 	ms   map[uint32]int32 // entry id → latency
 }
 
@@ -70,6 +73,17 @@ func (a cleanAddr) worst() int32 {
 	return w
 }
 
+// cleanSource is where the addresses to test come from.
+type cleanSource struct {
+	depth cleanDepth
+	names []string     // tested as they are
+	ips   []netip.Addr // connected to first
+	saved bool         // instead: what worked before by each way out
+	typed bool
+	rate  int
+	out   string // file for everything that answers, "" => none
+}
+
 // cleanIPs is the whole flow. e nil asks which entries.
 func (s *menuSession) cleanIPs(e *emxv1.EntryInfo) {
 	if e != nil && e.IsMaster {
@@ -80,16 +94,82 @@ func (s *menuSession) cleanIPs(e *emxv1.EntryInfo) {
 	if len(targets) == 0 {
 		return
 	}
-	saved := loadClean().ByVia[targets[0].o.via]
+	var own []string
+	for _, t := range targets {
+		own = append(own, t.via)
+	}
+	ways, ok := s.pickWays("Through which ways out? Each is scanned and tested", own, nil)
+	if !ok {
+		return
+	}
+	src, ok := s.askSource(targets, ways)
+	if !ok {
+		return
+	}
+
+	var good []cleanAddr
+	for _, way := range ways {
+		found, tried, why := s.cleanBy(targets, way, src, len(ways) > 1)
+		if len(found) > 0 {
+			saveClean(way, found)
+			good = append(good, found...)
+		}
+		if tried > 0 && (len(found) == 0 || len(ways) > 1) {
+			if len(found) == 0 {
+				notify("via %s: none carried %s (%s)", viaLabel(way), targets[0].name, why)
+			} else {
+				notify("via %s: %d work, best %s", viaLabel(way), len(found), latencyText(found[0].ms[targets[0].id]))
+			}
+		}
+	}
+	switch {
+	case len(good) > 0:
+		s.chooseClean(targets, good, len(ways))
+	case src.typed && len(src.names) > 0 && len(src.names) <= cleanOffered && len(ways) == 1:
+		s.useAnyway(targets, src.names, ways[0])
+	}
+}
+
+// cleanBy finds the addresses that carry targets by one way out.
+func (s *menuSession) cleanBy(targets []cleanTarget, way string, src cleanSource, several bool) (good []cleanAddr, tried int, why string) {
+	targets = slices.Clone(targets)
+	for i := range targets {
+		targets[i].o.via = way
+	}
+	main := targets[0]
+	main.o.rate = cmp.Or(src.rate, main.o.rate)
+	main.o.out = wayFile(src.out, way, several)
+	addrs, d := src.names, src.depth
+	if src.saved {
+		addrs = loadClean().ByVia[wayKey(way)].Addrs
+		d.want = len(addrs)
+	}
+	if len(src.ips) > 0 {
+		hits := s.connect(main, src.ips)
+		addrs = append(slices.Clone(addrs), quickest(hits, d.test)...)
+	}
+	if len(addrs) == 0 {
+		return nil, 0, ""
+	}
+	good, why = s.testStage(targets, addrs, d)
+	return good, len(addrs), why
+}
+
+// askSource asks where the addresses come from.
+func (s *menuSession) askSource(targets []cleanTarget, ways []string) (cleanSource, bool) {
 	items := []selectItem{
 		{"Quick scan", "about 20 seconds: finds addresses that work from here"},
 		{"Thorough scan", "a minute or more: tries more, and leaves out throttled ones (64 KB each)"},
 		{"Full scan", "every address, like masscan: your list or all of Cloudflare, at the rate you set"},
-		{"Enter addresses", "one or several IPs, ranges or domains you have"},
-		{"From a file", "a masscan -oJ result, or a list of IPs and ranges"},
+		{"Enter addresses", "type or paste IPs, ranges or domains"},
+		{"From a file", "your list of IPs and ranges, or a masscan -oJ result"},
 	}
-	if len(saved.Addrs) > 0 {
-		items = append(items, selectItem{"Saved addresses", fmt.Sprintf("test the %d that worked %s ago", len(saved.Addrs), ago(time.Since(saved.At)))})
+	n := 0
+	for _, way := range ways {
+		n += len(loadClean().ByVia[wayKey(way)].Addrs)
+	}
+	if n > 0 {
+		items = append(items, selectItem{"Saved addresses", fmt.Sprintf("test the %d that worked before", n)})
 	}
 	title := "Cloudflare address for " + targetNames(targets)
 	if len(targets) == 1 {
@@ -97,76 +177,79 @@ func (s *menuSession) cleanIPs(e *emxv1.EntryInfo) {
 	}
 	i, ok := runSelect(title, append(items, selectItem{"← Back", ""}))
 	if !ok || i == len(items) {
-		return
+		return cleanSource{}, false
 	}
 
-	depth, main := cleanQuick, targets[0]
-	var addrs []string
-	typed := false
+	o := targets[0].o
+	src := cleanSource{depth: cleanQuick}
+	src.depth.test = cleanThorough.test
 	switch i {
 	case 0, 1:
-		if i == 1 {
-			depth = cleanThorough
+		if src.depth = cleanQuick; i == 1 {
+			src.depth = cleanThorough
 		}
-		addrs = s.connectStage(main, cfscan.Cloudflare().Pick(depth.perSubnet), depth.test)
+		src.ips = cfscan.Cloudflare().Pick(src.depth.perSubnet)
 	case 2:
-		o, ok := askFullScan(main.o)
-		if !ok {
-			return
+		if o, ok = askFullScan(o); !ok {
+			return src, false
 		}
-		depth.test = cleanThorough.test
-		main.o = o
-		addrs = s.fullStage(main, depth.test)
+		src.rate, src.out = o.rate, o.out
+		src.ips, ok = readList(o)
+		return src, ok
 	case 3:
 		in, ok := runInput("Addresses (separate with spaces)", "")
 		if !ok || in == "" {
-			return
+			return src, false
 		}
-		ips, names, err := parseAddresses(in, main.o.port)
+		ips, names, err := parseAddresses(in, o.port)
 		if err != nil {
 			notify("error: %v", err)
-			return
+			return src, false
 		}
-		typed = true
-		if len(ips)+len(names) > cleanSkipScan {
-			addrs = append(names, s.connectStage(main, ips, depth.test)...)
-		} else {
-			addrs = names
-			for _, a := range ips {
-				addrs = append(addrs, a.String())
-			}
-			depth.want = len(addrs)
+		src.typed, src.names, src.ips = true, names, ips
+		if len(ips)+len(names) <= cleanSkipScan {
+			src.names, src.ips = append(names, addrStrings(ips)...), nil
+			src.depth.want = len(src.names)
 		}
 	case 4:
-		o := main.o
-		if o.ips, ok = runInput("File", loadClean().Full.Out); !ok || o.ips == "" {
-			return
+		if o.ips, ok = askList(false); !ok {
+			return src, false
 		}
 		o.perSubnet = -1
-		list, err := scanList(&o, os.Stderr)
-		if err != nil {
-			notify("error: %v (of a masscan result, only hosts with port %d open are used)", err, o.port)
-			return
-		}
-		depth.test = cleanThorough.test
-		addrs = s.connectStage(main, list, depth.test)
+		src.ips, ok = readList(o)
+		return src, ok
 	case 5:
-		addrs, depth.want = saved.Addrs, len(saved.Addrs)
+		src.saved = true
 	}
-	if len(addrs) == 0 {
-		return
-	}
+	return src, true
+}
 
-	good, why := s.testStage(targets, addrs, depth)
-	if len(good) == 0 {
-		notify("none of them carried %s (%s)", main.name, why)
-		if typed && len(addrs) <= cleanOffered {
-			s.useAnyway(targets, addrs)
-		}
-		return
+// readList reads the addresses o asks for.
+func readList(o scanOpts) ([]netip.Addr, bool) {
+	list, err := scanList(&o, os.Stderr)
+	if err != nil {
+		notify("error: %v (of a masscan result, only hosts with port %d open are used)", err, o.port)
+		return nil, false
 	}
-	saveClean(main.o.via, good)
-	s.chooseClean(targets, good)
+	return list, true
+}
+
+// wayKey is a way out as the saved addresses are filed by.
+func wayKey(way string) string {
+	if way == "none" {
+		return ""
+	}
+	return way
+}
+
+// wayFile is where the scan by one of several ways out is saved.
+func wayFile(out, way string, several bool) string {
+	if out == "" || !several || wayKey(way) == "" {
+		return out
+	}
+	_, name, _ := strings.Cut(way, ":")
+	ext := filepath.Ext(out)
+	return strings.TrimSuffix(out, ext) + "-" + strings.ReplaceAll(name, string(filepath.Separator), "_") + ext
 }
 
 // cleanTargets returns the entries to work on, e alone or asked for.
@@ -241,15 +324,10 @@ func (s *menuSession) cleanTarget(id uint32) (cleanTarget, error) {
 	if err == nil {
 		err = t.fixed
 	}
-	return cleanTarget{id: id, name: t.name, addr: t.addr, o: o}, err
+	return cleanTarget{id: id, name: t.name, addr: t.addr, via: cmp.Or(o.via, "none"), o: o}, err
 }
 
-// connectStage connects to addrs the way t leaves and returns the n quickest
-// to answer.
-func (s *menuSession) connectStage(t cleanTarget, addrs []netip.Addr, n int) []string {
-	return quickest(s.connect(t, addrs), n)
-}
-
+// quickest returns the n quickest to answer, spread over subnets.
 func quickest(hits []cfscan.Hit, n int) []string {
 	var out []string
 	for _, h := range cfscan.Spread(hits, n) {
@@ -258,6 +336,8 @@ func quickest(hits []cfscan.Hit, n int) []string {
 	return out
 }
 
+// connect connects to addrs the way t leaves, saves what answered to t.o.out
+// if set, and returns it.
 func (s *menuSession) connect(t cleanTarget, addrs []netip.Addr) []cfscan.Hit {
 	iface, err := viaIface(context.Background(), s.c, t.o.via)
 	if err != nil {
@@ -282,6 +362,13 @@ func (s *menuSession) connect(t cleanTarget, addrs []netip.Addr) []cfscan.Hit {
 		return nil
 	}
 	notify("%d addresses answer", len(hits))
+	if t.o.out != "" {
+		if err := writeHits(t.o.out, hits, t.o.port); err != nil {
+			notify("could not save them: %v", err)
+		} else {
+			notify("saved to %s", t.o.out)
+		}
+	}
 	return hits
 }
 
@@ -297,16 +384,14 @@ func connectLine(done, total, open int, took time.Duration) string {
 // fullScan is what a full scan was last asked to do, offered again next time.
 type fullScan struct {
 	Port int    `json:"port,omitempty"` // of a scan without an entry
-	List string `json:"list,omitempty"` // file; "" => Cloudflare's ranges
 	Rate int    `json:"rate,omitempty"`
 	Out  string `json:"out,omitempty"`
 }
 
 const (
-	fullScanRate  = 7000
-	fullScanPort  = 2087
-	fullScanOut   = "cf_clean.json"
-	allCloudflare = "all of Cloudflare"
+	fullScanRate = 7000
+	fullScanPort = 2087
+	fullScanOut  = "cf_clean.json"
 )
 
 // askFullScan fills o in for a full scan: which list, how fast, where to. It
@@ -321,13 +406,11 @@ func askFullScan(o scanOpts) (scanOpts, bool) {
 		}
 		o.port, last.Port = port, port
 	}
-	list, ok := runInput(`File of IPs and ranges, or "all" for all of Cloudflare`, cmp.Or(last.List, allCloudflare))
+	list, ok := askList(true)
 	if !ok {
 		return o, false
 	}
-	if list == "all" || list == allCloudflare {
-		list = ""
-	}
+	st = loadClean() // askList remembers its choice there
 	rate, ok := askNumber("Connections per second", cmp.Or(last.Rate, fullScanRate), cfscan.MaxRate)
 	if !ok {
 		return o, false
@@ -339,13 +422,8 @@ func askFullScan(o scanOpts) (scanOpts, bool) {
 	if out, err := filepath.Abs(out); err == nil {
 		o.out = out
 	}
-	if list != "" {
-		if abs, err := filepath.Abs(list); err == nil {
-			list = abs
-		}
-	}
 	o.ips, o.rate, o.perSubnet = list, rate, 0
-	last.List, last.Rate, last.Out = list, rate, o.out
+	last.Rate, last.Out = rate, o.out
 	st.Full = last
 	storeClean(st)
 	return o, true
@@ -364,45 +442,33 @@ func askNumber(label string, def, most int) (int, bool) {
 	}
 }
 
-// fullStage scans every address of t's list, saves what answered and returns
-// the n quickest.
-func (s *menuSession) fullStage(t cleanTarget, n int) []string {
-	return quickest(s.fullConnect(t), n)
-}
-
-func (s *menuSession) fullConnect(t cleanTarget) []cfscan.Hit {
-	list, err := scanList(&t.o, os.Stderr)
-	if err != nil {
-		notify("error: %v", err)
-		return nil
-	}
-	hits := s.connect(t, list)
-	if len(hits) == 0 {
-		return nil
-	}
-	if err := writeHits(t.o.out, hits, t.o.port); err != nil {
-		notify("could not save them: %v", err)
-	} else {
-		notify("saved to %s", t.o.out)
-	}
-	return hits
-}
-
 // portScan is a full scan without an entry: only who answers on a port.
 func (s *menuSession) portScan() {
+	ways, ok := s.pickWays("Through which ways out? Each is scanned", []string{"none"}, nil)
+	if !ok {
+		return
+	}
 	o, ok := askFullScan(scanOpts{})
 	if !ok {
 		return
 	}
-	hits := s.fullConnect(cleanTarget{o: o})
-	if len(hits) == 0 {
+	list, ok := readList(o)
+	if !ok {
 		return
 	}
-	fmt.Println("\nquickest to answer:")
-	for _, h := range cfscan.Spread(hits, cleanOffered) {
-		fmt.Printf("  %-15s  %s\n", h.Addr, latencyText(max(1, int32(h.RTT.Milliseconds()))))
+	for _, way := range ways {
+		t := cleanTarget{o: o}
+		t.o.via, t.o.out = way, wayFile(o.out, way, len(ways) > 1)
+		hits := s.connect(t, list)
+		if len(hits) == 0 {
+			continue
+		}
+		fmt.Printf("\nquickest to answer via %s:\n", viaLabel(way))
+		for _, h := range cfscan.Spread(hits, cleanOffered) {
+			fmt.Printf("  %-15s  %s\n", h.Addr, latencyText(max(1, int32(h.RTT.Milliseconds()))))
+		}
+		fmt.Println()
 	}
-	fmt.Println()
 	notify("answering doesn't prove an address carries traffic: test them on an entry with “From a file”")
 }
 
@@ -481,7 +547,7 @@ func testClean(ctx context.Context, cl emxv1.DaemonClient, targets []cleanTarget
 
 	good := make([]cleanAddr, len(carried))
 	for i, r := range carried {
-		good[i] = cleanAddr{r.Name, map[uint32]int32{main.id: r.LatencyMs}}
+		good[i] = cleanAddr{r.Name, o.via, map[uint32]int32{main.id: r.LatencyMs}}
 	}
 	if len(targets) == 1 {
 		return good, ""
@@ -538,15 +604,15 @@ func commonError(errs map[string]int) string {
 
 // chooseClean offers what worked and applies the choice to every entry it
 // worked with.
-func (s *menuSession) chooseClean(targets []cleanTarget, good []cleanAddr) {
-	good = good[:min(len(good), cleanOffered)]
+func (s *menuSession) chooseClean(targets []cleanTarget, good []cleanAddr, ways int) {
+	good = offer(good, ways)
 	width := 0
 	for _, a := range good {
 		width = max(width, len(a.addr))
 	}
 	items := make([]selectItem, 0, len(good)+1)
 	for _, a := range good {
-		items = append(items, selectItem{fmt.Sprintf("%-*s", width, a.addr), cleanDesc(targets, a)})
+		items = append(items, selectItem{fmt.Sprintf("%-*s", width, a.addr), cleanDesc(targets, a, ways > 1)})
 	}
 	items = append(items, selectItem{"Change nothing", ""})
 	i, ok := runSelect("Use which address for "+targetNames(targets)+"?", items)
@@ -555,15 +621,37 @@ func (s *menuSession) chooseClean(targets []cleanTarget, good []cleanAddr) {
 	}
 	for _, t := range targets {
 		if _, works := good[i].ms[t.id]; works {
-			s.applyAddress(t, good[i].addr)
+			s.applyAddress(t, good[i].addr, good[i].via)
 		} else {
 			notify("%s left at %s: %s doesn't work with it", t.name, t.addr, good[i].addr)
 		}
 	}
 }
 
-func cleanDesc(targets []cleanTarget, a cleanAddr) string {
+// offer picks what to show: the best by every way out, so that one with many
+// good addresses doesn't hide the others.
+func offer(good []cleanAddr, ways int) []cleanAddr {
+	each := max(cleanOffered/max(ways, 1), 3)
+	n := map[string]int{}
+	var out []cleanAddr
+	for _, a := range good {
+		if n[a.via]++; n[a.via] <= each {
+			out = append(out, a)
+		}
+	}
+	if ways > 1 {
+		slices.SortStableFunc(out, func(a, b cleanAddr) int {
+			return cmp.Or(len(b.ms)-len(a.ms), int(a.worst()-b.worst()))
+		})
+	}
+	return out
+}
+
+func cleanDesc(targets []cleanTarget, a cleanAddr, showWay bool) string {
 	desc := latencyText(a.worst())
+	if showWay {
+		desc += " · by " + viaLabel(a.via)
+	}
 	if len(targets) > 1 {
 		if len(a.ms) == len(targets) {
 			desc += fmt.Sprintf(" · works with all %d", len(targets))
@@ -579,7 +667,7 @@ func cleanDesc(targets []cleanTarget, a cleanAddr) string {
 	}
 	var now []string
 	for _, t := range targets {
-		if t.addr == a.addr {
+		if t.addr == a.addr && wayKey(t.via) == wayKey(a.via) {
 			now = append(now, t.name)
 		}
 	}
@@ -592,15 +680,22 @@ func cleanDesc(targets []cleanTarget, a cleanAddr) string {
 	return desc
 }
 
-func (s *menuSession) applyAddress(t cleanTarget, addr string) {
-	if t.addr == addr {
+// applyAddress sets t's address and the way out it was found by; via "" leaves
+// the way out alone.
+func (s *menuSession) applyAddress(t cleanTarget, addr, via string) {
+	moves := via != "" && wayKey(via) != wayKey(t.via)
+	if t.addr == addr && !moves {
 		notify("%s already uses %s", t.name, addr)
 		return
 	}
 	ctx, cancel := call()
 	defer cancel()
-	if _, err := s.c.EntrySetAddress(ctx, &emxv1.EntryAddressRequest{Id: t.id, Address: addr}); err != nil {
+	if _, err := s.c.EntrySetAddress(ctx, &emxv1.EntryAddressRequest{Id: t.id, Address: addr, Via: via}); err != nil {
 		notify("%s: error: %v", t.name, err)
+		return
+	}
+	if moves {
+		notify("%s now uses %s by %s (was %s by %s)", t.name, addr, viaLabel(via), t.addr, viaLabel(t.via))
 		return
 	}
 	notify("%s now uses %s (was %s)", t.name, addr, t.addr)
@@ -608,14 +703,14 @@ func (s *menuSession) applyAddress(t cleanTarget, addr string) {
 
 // useAnyway sets a typed address that failed its test, if wanted: the entry's
 // server may just be down.
-func (s *menuSession) useAnyway(targets []cleanTarget, addrs []string) {
+func (s *menuSession) useAnyway(targets []cleanTarget, addrs []string, way string) {
 	items := []selectItem{{"Change nothing", ""}}
 	for _, a := range addrs {
 		items = append(items, selectItem{"Use " + a + " anyway", "failed the test"})
 	}
 	if i, ok := runSelect("It didn't work. Set it all the same?", items); ok && i > 0 {
 		for _, t := range targets {
-			s.applyAddress(t, addrs[i-1])
+			s.applyAddress(t, addrs[i-1], way)
 		}
 	}
 }
@@ -648,7 +743,7 @@ func (s *menuSession) masterAddress(e *emxv1.EntryInfo) {
 		notify("error: %v", err)
 		return
 	}
-	s.applyAddress(cleanTarget{id: e.Id, name: e.Name, addr: host}, in)
+	s.applyAddress(cleanTarget{id: e.Id, name: e.Name, addr: host}, in, "")
 }
 
 var hostnameRe = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]*$`)
@@ -697,18 +792,6 @@ func targetNames(targets []cleanTarget) string {
 	return strings.Join(names, ", ")
 }
 
-func ago(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "moments"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	}
-	return fmt.Sprintf("%d days", int(d.Hours()/24))
-}
-
 // savedClean is what worked through one way out, best first.
 type savedClean struct {
 	At    time.Time `json:"at"`
@@ -719,6 +802,7 @@ type savedClean struct {
 type cleanState struct {
 	ByVia map[string]savedClean `json:"by_via"`
 	Full  fullScan              `json:"full_scan"`
+	Files []string              `json:"files,omitempty"` // lists used, latest first
 }
 
 // cleanFile is where that is kept (a var for tests).
@@ -750,6 +834,7 @@ func storeClean(st cleanState) {
 
 // saveClean puts good ahead of what was saved for via.
 func saveClean(via string, good []cleanAddr) {
+	via = wayKey(via)
 	st := loadClean()
 	var addrs []string
 	for _, a := range good {

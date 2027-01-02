@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,10 +92,10 @@ func TestTestCleanRanksByEntriesServed(t *testing.T) {
 	if !d.calls[0].Download {
 		t.Error("a thorough test must download")
 	}
-	if desc := cleanDesc(targets, good[0]); !strings.Contains(desc, "90ms") || !strings.Contains(desc, "all 2") {
+	if desc := cleanDesc(targets, good[0], false); !strings.Contains(desc, "90ms") || !strings.Contains(desc, "all 2") {
 		t.Errorf("best: %q", desc)
 	}
-	if desc := cleanDesc(targets, good[2]); !strings.Contains(desc, "only a") || !strings.Contains(desc, "in use by a") {
+	if desc := cleanDesc(targets, good[2], false); !strings.Contains(desc, "only a") || !strings.Contains(desc, "in use by a") {
 		t.Errorf("last: %q", desc)
 	}
 }
@@ -129,10 +130,10 @@ func TestCleanStateSurvives(t *testing.T) {
 	cleanFile = func() string { return file }
 	t.Cleanup(func() { cleanFile = old })
 	st := loadClean()
-	st.Full = fullScan{Port: 2087, List: "/x/ranges", Rate: 7000, Out: "/x/out.json"}
+	st.Full = fullScan{Port: 2087, Rate: 7000, Out: "/x/out.json"}
 	storeClean(st)
 	saveClean("", []cleanAddr{{addr: "1.0.0.1"}, {addr: "1.0.0.2"}})
-	saveClean("", []cleanAddr{{addr: "1.0.0.3"}, {addr: "1.0.0.1"}})
+	saveClean("none", []cleanAddr{{addr: "1.0.0.3"}, {addr: "1.0.0.1"}})
 	saveClean("vpn:office", []cleanAddr{{addr: "1.0.0.9"}})
 	got := loadClean()
 	if a := got.ByVia[""]; !slices.Equal(a.Addrs, []string{"1.0.0.3", "1.0.0.1", "1.0.0.2"}) || time.Since(a.At) > time.Minute {
@@ -140,5 +141,49 @@ func TestCleanStateSurvives(t *testing.T) {
 	}
 	if got.Full != st.Full || len(got.ByVia["vpn:office"].Addrs) != 1 {
 		t.Errorf("state %+v", got)
+	}
+}
+
+func TestOfferShowsEveryWay(t *testing.T) {
+	var good []cleanAddr
+	for i := range 20 {
+		good = append(good, cleanAddr{fmt.Sprintf("104.16.%d.1", i), "none", map[uint32]int32{1: int32(10 + i)}})
+	}
+	good = append(good, cleanAddr{"104.17.0.1", "vpn:office", map[uint32]int32{1: 300}})
+	got := offer(good, 2)
+	if last := got[len(got)-1]; last.via != "vpn:office" || len(got) != cleanOffered/2+1 {
+		t.Errorf("%d offered, last %+v", len(got), last)
+	}
+	target := []cleanTarget{{id: 1, name: "a", addr: "104.17.0.1", via: "none"}}
+	if d := cleanDesc(target, got[len(got)-1], true); !strings.Contains(d, "by vpn:office") || strings.Contains(d, "in use") {
+		t.Errorf("same address by another way: %q", d)
+	}
+	if f := wayFile("/x/cf.json", "vpn:office", true); f != "/x/cf-office.json" || wayFile("/x/cf.json", "none", true) != "/x/cf.json" {
+		t.Errorf("file %q", f)
+	}
+}
+
+func TestFindLists(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"all_ips":    "93.114.64.0/23\r\n95.214.178.0/23\n25.129.196.0/23\n",
+		"cf.json":    "[\n{\"ip\":\"104.16.0.1\",\"ports\":[{\"port\":2087}]}\n]\n",
+		"other.json": `{"name":"x"}`,
+		"notes.txt":  "call the office\n",
+		"empty":      "",
+		".hidden":    "104.16.0.1\n",
+		"script.py":  "104.16.0.1\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used := filepath.Join(dir, "cf.json")
+	files, descs := findLists([]string{used, filepath.Join(dir, "gone")}, []string{dir, dir})
+	if len(files) != 2 || files[0] != used || filepath.Base(files[1]) != "all_ips" {
+		t.Fatalf("files %v", files)
+	}
+	if descs[1] != "list, 1536 addresses" || descs[0] != "scan result, 1 addresses" {
+		t.Errorf("descriptions %q", descs)
 	}
 }

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"text/tabwriter"
 
 	emxv1 "github.com/ehsan200/em-xray/api/emxv1"
@@ -103,7 +105,9 @@ func (s *menuSession) bestRoute(e *emxv1.EntryInfo, ways ...string) {
 			return
 		}
 	}
-	vias, ok := s.pickWays(e, ways)
+	vias, ok := s.pickWays("Which ways out should be compared?", []string{e.Via}, func(via string, connected bool) bool {
+		return connected || slices.Contains(ways, via)
+	})
 	if !ok {
 		return
 	}
@@ -200,11 +204,16 @@ func noRouteEntries(masters int) string {
 	return fmt.Sprintf("all %d entries here are masters: their pool's nodes dial the server, not this box, so there is no route to compare", masters)
 }
 
-// pickWays asks which ways out to compare and connects the VPNs among them.
-func (s *menuSession) pickWays(e *emxv1.EntryInfo, checked []string) ([]string, bool) {
+// tunnelRe matches interfaces that are usually VPN tunnels.
+var tunnelRe = regexp.MustCompile(`^(ppp|tun|tap|wg|utun|ipsec|vti|xfrm|nordlynx|proton)`)
+
+// pickWays asks which ways out to use and connects the VPNs among them. own
+// are the ones in use now, checked to begin with; check, if not nil, says
+// which others are. Without anything to choose from it doesn't ask.
+func (s *menuSession) pickWays(title string, own []string, check func(via string, connected bool) bool) ([]string, bool) {
 	ctx, cancel := call()
+	defer cancel()
 	reply, err := s.c.VpnList(ctx, &emxv1.Empty{})
-	cancel()
 	if err != nil {
 		notify("error: %v", err)
 		return nil, false
@@ -212,9 +221,10 @@ func (s *menuSession) pickWays(e *emxv1.EntryInfo, checked []string) ([]string, 
 	vias := []string{"none"}
 	items := []selectItem{{"Default route", "this server's normal connection"}}
 	vpns := map[string]*emxv1.VpnInfo{}
+	managed := map[string]bool{}
 	for _, v := range reply.Vpns {
 		via := "vpn:" + v.Name
-		vpns[via] = v
+		vpns[via], managed[v.Iface] = v, true
 		vias = append(vias, via)
 		desc := vpnState(v)
 		if v.State != "connected" {
@@ -222,22 +232,32 @@ func (s *menuSession) pickWays(e *emxv1.EntryInfo, checked []string) ([]string, 
 		}
 		items = append(items, selectItem{"VPN " + v.Name, desc})
 	}
-	if e.Via != "" && vpns[e.Via] == nil {
-		vias = append(vias, e.Via)
-		items = append(items, selectItem{e.Via, "what it uses now"})
+	for _, via := range own {
+		if via != "" && !slices.Contains(vias, via) {
+			vias = append(vias, via)
+			items = append(items, selectItem{via, "in use now"})
+		}
+	}
+	// Tunnels emx doesn't manage work just as well, as interfaces.
+	if ifs, err := s.c.Interfaces(ctx, &emxv1.Empty{}); err == nil {
+		for _, ifc := range ifs.Interfaces {
+			via := "iface:" + ifc.Name
+			if ifc.Up && tunnelRe.MatchString(ifc.Name) && !managed[ifc.Name] && !slices.Contains(vias, via) {
+				vias = append(vias, via)
+				items = append(items, selectItem{"Interface " + ifc.Name, strings.Join(append([]string{"a tunnel emx doesn't manage"}, ifc.Addrs...), " · ")})
+			}
+		}
 	}
 	if len(vias) == 1 {
 		return vias, true
 	}
-	current := e.Via
-	if current == "" {
-		current = "none"
-	}
 	on := make([]bool, len(vias))
-	for i, v := range vias {
-		on[i] = v == current || slices.Contains(checked, v) || vpns[v] != nil && vpns[v].State == "connected"
+	for i, via := range vias {
+		v := vpns[via]
+		on[i] = slices.Contains(own, via) || via == "none" && slices.Contains(own, "") ||
+			check != nil && check(via, v != nil && v.State == "connected")
 	}
-	on, ok := runMultiSelect("Which ways out should be compared?", items, on)
+	on, ok := runMultiSelect(title, items, on)
 	if !ok {
 		return nil, false
 	}
@@ -252,7 +272,7 @@ func (s *menuSession) pickWays(e *emxv1.EntryInfo, checked []string) ([]string, 
 		out = append(out, via)
 	}
 	if len(out) == 0 {
-		notify("no way out left to test")
+		notify("no way out chosen, or none could be connected")
 	}
 	return out, len(out) > 0
 }
