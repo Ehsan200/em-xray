@@ -9,6 +9,7 @@ import (
 	"time"
 
 	emxv1 "github.com/ehsan200/em-xray/api/emxv1"
+	"github.com/ehsan200/em-xray/core/xray"
 	"github.com/spf13/cobra"
 )
 
@@ -63,6 +64,8 @@ func runMenu(cmd *cobra.Command, section string) error {
 		s.caddyMenu()
 	case "vpn":
 		s.vpnMenu()
+	case "reverse":
+		s.reverseMenu()
 	}
 	return nil
 }
@@ -75,6 +78,7 @@ func (s *menuSession) mainMenu() {
 			{"Inbounds", "server listeners you expose"},
 			{"Subscriptions", "node pools for masters"},
 			{"Entries", "outbounds & masters"},
+			{"⇄ Reverse tunnels", "users connect to one server, another one gives the internet"},
 			{"Traffic", "per-inbound/outbound usage + charts"},
 			{"Pool health", "per-node timeline: flaps, uptime, pick losses"},
 			{"Templates", "view built-in inbound presets"},
@@ -84,7 +88,7 @@ func (s *menuSession) mainMenu() {
 			{"Restart", "cycle xray or the whole daemon"},
 			{"Quit", ""},
 		})
-		if !ok || i == 12 {
+		if !ok || i == 13 {
 			return
 		}
 		switch i - 2 {
@@ -99,18 +103,20 @@ func (s *menuSession) mainMenu() {
 		case 2:
 			s.entriesMenu()
 		case 3:
-			s.trafficView()
+			s.reverseMenu()
 		case 4:
-			s.healthView(nil)
+			s.trafficView()
 		case 5:
-			s.templatesView()
+			s.healthView(nil)
 		case 6:
-			s.caddyMenu()
+			s.templatesView()
 		case 7:
-			s.vpnMenu()
+			s.caddyMenu()
 		case 8:
-			s.statusView()
+			s.vpnMenu()
 		case 9:
+			s.statusView()
+		case 10:
 			if s.restartMenu() {
 				return // the daemon was restarted — this connection is dead
 			}
@@ -124,10 +130,21 @@ func (s *menuSession) restartMenu() (quit bool) {
 	i, ok := runSelect("Restart", []selectItem{
 		{"Restart xray", "regenerate the config and cycle the child — fixes a wedged xray"},
 		{"Restart daemon", "full restart; closes this menu"},
+		{"Install an uploaded build", "switch to an emx file you copied to this server; closes this menu"},
 		{"← Back", ""},
 	})
-	if !ok || i == 2 {
+	if !ok || i == 3 {
 		return false
+	}
+	if i == 2 {
+		src, ok := runInput("File, or folder to take the newest build from", ".")
+		if !ok {
+			return false
+		}
+		if err := installUploaded(s.cmd, src, installedPath(), false); err != nil {
+			notify("error: %v", err)
+		}
+		return true
 	}
 	if i == 0 {
 		notify("restarting xray…")
@@ -291,6 +308,10 @@ func (s *menuSession) inboundActions(in *emxv1.InboundInfo) {
 
 // inboundRetarget changes where an inbound's traffic egresses.
 func (s *menuSession) inboundRetarget(in *emxv1.InboundInfo) {
+	if in.Target == xray.TargetTunnel {
+		notify("%s is where the external server of a reverse tunnel connects; see ⇄ Reverse tunnels", in.Name)
+		return
+	}
 	target := s.pickTarget()
 	if target == "" || target == in.Target {
 		return
@@ -544,7 +565,10 @@ func (s *menuSession) caddyMenu() {
 }
 
 // pickTarget lets the user choose the egress: direct, a master, or an entry.
-func (s *menuSession) pickTarget() string {
+func (s *menuSession) pickTarget() string { return s.pickTargetFor(true) }
+
+// pickTargetFor is pickTarget with reverse tunnels offered or not.
+func (s *menuSession) pickTargetFor(tunnels bool) string {
 	ctx, cancel := call()
 	entries, err := s.c.EntryList(ctx, &emxv1.Empty{})
 	cancel()
@@ -559,9 +583,17 @@ func (s *menuSession) pickTarget() string {
 			}
 		}
 		for _, e := range entries.Entries {
-			if !e.IsMaster {
+			if !e.IsMaster && e.Reverse == "" {
 				items = append(items, selectItem{label: "xray:" + e.Name, desc: entryTargetDesc(e)})
 				targets = append(targets, "xray:"+e.Name)
+			}
+		}
+	}
+	if tunnels {
+		if ins, _, err := s.reverseEnds(); err == nil {
+			for _, in := range ins {
+				items = append(items, selectItem{label: "reverse:" + in.Name, desc: "through the external server on this reverse tunnel"})
+				targets = append(targets, "reverse:"+in.Name)
 			}
 		}
 	}
@@ -979,6 +1011,8 @@ func (s *menuSession) entriesMenu() {
 			kind := entryTargetDesc(e)
 			if e.IsMaster {
 				kind = "master → " + e.Dialer
+			} else if e.Reverse != "" {
+				kind = "reverse tunnel, external end → " + e.Reverse
 			}
 			items = append(items, selectItem{label: e.Name, desc: kind})
 		}
@@ -1003,6 +1037,8 @@ func (s *menuSession) entriesMenu() {
 			s.testEntries()
 		case i == n+1:
 			s.bulkDialer(reply.Entries)
+		case reply.Entries[i].Reverse != "":
+			s.reverseEntryActions(reply.Entries[i])
 		default:
 			s.entryActions(reply.Entries[i])
 		}
@@ -1240,7 +1276,7 @@ func (s *menuSession) dialerCandidates(skip ...string) ([]selectItem, []string) 
 	}
 	if entries != nil {
 		for _, e := range entries.Entries {
-			if slices.Contains(skip, e.Name) {
+			if slices.Contains(skip, e.Name) || e.Reverse != "" {
 				continue
 			}
 			desc := "entry"

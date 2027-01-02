@@ -3727,13 +3727,16 @@ func (x *TemplateListReply) GetTemplates() []*Template {
 }
 
 type EntryAddRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Link          string                 `protobuf:"bytes,2,opt,name=link,proto3" json:"link,omitempty"`                                     // share link to parse into an outbound (optional)
-	OutboundJson  string                 `protobuf:"bytes,3,opt,name=outbound_json,json=outboundJson,proto3" json:"outbound_json,omitempty"` // raw outbound JSON (alternative to link)
-	Dialer        string                 `protobuf:"bytes,4,opt,name=dialer,proto3" json:"dialer,omitempty"`                                 // non-empty => master
-	Enabled       bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Mux           bool                   `protobuf:"varint,6,opt,name=mux,proto3" json:"mux,omitempty"` // opt the outbound into mux.cool (where supported)
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Name         string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Link         string                 `protobuf:"bytes,2,opt,name=link,proto3" json:"link,omitempty"`                                     // share link to parse into an outbound (optional)
+	OutboundJson string                 `protobuf:"bytes,3,opt,name=outbound_json,json=outboundJson,proto3" json:"outbound_json,omitempty"` // raw outbound JSON (alternative to link)
+	Dialer       string                 `protobuf:"bytes,4,opt,name=dialer,proto3" json:"dialer,omitempty"`                                 // non-empty => master
+	Enabled      bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Mux          bool                   `protobuf:"varint,6,opt,name=mux,proto3" json:"mux,omitempty"` // opt the outbound into mux.cool (where supported)
+	// Non-empty => the external end of a reverse tunnel: the target its traffic
+	// leaves by (direct | xray:NAME | master:NAME | vpn:NAME | iface:NAME).
+	Reverse       string `protobuf:"bytes,7,opt,name=reverse,proto3" json:"reverse,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3810,6 +3813,13 @@ func (x *EntryAddRequest) GetMux() bool {
 	return false
 }
 
+func (x *EntryAddRequest) GetReverse() string {
+	if x != nil {
+		return x.Reverse
+	}
+	return ""
+}
+
 type EntryInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -3824,6 +3834,7 @@ type EntryInfo struct {
 	ShareLinkNote string                 `protobuf:"bytes,10,opt,name=share_link_note,json=shareLinkNote,proto3" json:"share_link_note,omitempty"` // why there is no share link
 	Spoof         string                 `protobuf:"bytes,12,opt,name=spoof,proto3" json:"spoof,omitempty"`                                        // fake SNI shown ahead of the real one, "" = none
 	Via           string                 `protobuf:"bytes,11,opt,name=via,proto3" json:"via,omitempty"`                                            // vpn:NAME | iface:NAME, "" = default route
+	Reverse       string                 `protobuf:"bytes,13,opt,name=reverse,proto3" json:"reverse,omitempty"`                                    // external end of a reverse tunnel: where its traffic leaves, "" = normal entry
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3942,6 +3953,13 @@ func (x *EntryInfo) GetVia() string {
 	return ""
 }
 
+func (x *EntryInfo) GetReverse() string {
+	if x != nil {
+		return x.Reverse
+	}
+	return ""
+}
+
 type EntryReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Entry         *EntryInfo             `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
@@ -4034,12 +4052,13 @@ type InboundAddRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Template      string                 `protobuf:"bytes,2,opt,name=template,proto3" json:"template,omitempty"`                       // "" => default (vless-reality)
-	Target        string                 `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`                           // master:NAME | xray:NAME | direct
+	Target        string                 `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`                           // master:NAME | xray:NAME | reverse:NAME | direct | tunnel (an external server connects here)
 	PublicHost    string                 `protobuf:"bytes,4,opt,name=public_host,json=publicHost,proto3" json:"public_host,omitempty"` // address clients dial (for the share link)
 	Port          int32                  `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`                              // 0 => auto-assign (or no TCP port for Unix sockets)
 	Path          string                 `protobuf:"bytes,6,opt,name=path,proto3" json:"path,omitempty"`                               // transport path; blank => template default/random
 	Email         string                 `protobuf:"bytes,7,opt,name=email,proto3" json:"email,omitempty"`                             // primary client's stats identity
 	XhttpMode     string                 `protobuf:"bytes,8,opt,name=xhttp_mode,json=xhttpMode,proto3" json:"xhttp_mode,omitempty"`    // auto|packet-up|stream-up|stream-one
+	TunnelCode    string                 `protobuf:"bytes,9,opt,name=tunnel_code,json=tunnelCode,proto3" json:"tunnel_code,omitempty"` // a tunnel set up on the external server; replaces every other field
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4126,6 +4145,13 @@ func (x *InboundAddRequest) GetEmail() string {
 func (x *InboundAddRequest) GetXhttpMode() string {
 	if x != nil {
 		return x.XhttpMode
+	}
+	return ""
+}
+
+func (x *InboundAddRequest) GetTunnelCode() string {
+	if x != nil {
+		return x.TunnelCode
 	}
 	return ""
 }
@@ -4390,6 +4416,172 @@ func (x *InboundTargetRequest) GetTarget() string {
 	return ""
 }
 
+// EntryReverseRequest changes where a reverse tunnel's traffic leaves.
+type EntryReverseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Target        string                 `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryReverseRequest) Reset() {
+	*x = EntryReverseRequest{}
+	mi := &file_emx_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryReverseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryReverseRequest) ProtoMessage() {}
+
+func (x *EntryReverseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryReverseRequest.ProtoReflect.Descriptor instead.
+func (*EntryReverseRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *EntryReverseRequest) GetId() uint32 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *EntryReverseRequest) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+// TunnelTestRequest fetches url through a tunnel inbound (internal server).
+type TunnelTestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"` // "" => the usual probe URL, and look up the exit IP
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TunnelTestRequest) Reset() {
+	*x = TunnelTestRequest{}
+	mi := &file_emx_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TunnelTestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TunnelTestRequest) ProtoMessage() {}
+
+func (x *TunnelTestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TunnelTestRequest.ProtoReflect.Descriptor instead.
+func (*TunnelTestRequest) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *TunnelTestRequest) GetId() uint32 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *TunnelTestRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+type TunnelTestReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LatencyMs     int32                  `protobuf:"varint,1,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`                 // "" = the tunnel carries traffic
+	ExitIp        string                 `protobuf:"bytes,3,opt,name=exit_ip,json=exitIp,proto3" json:"exit_ip,omitempty"` // the address the final net is seen from, "" = unknown
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TunnelTestReply) Reset() {
+	*x = TunnelTestReply{}
+	mi := &file_emx_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TunnelTestReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TunnelTestReply) ProtoMessage() {}
+
+func (x *TunnelTestReply) ProtoReflect() protoreflect.Message {
+	mi := &file_emx_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TunnelTestReply.ProtoReflect.Descriptor instead.
+func (*TunnelTestReply) Descriptor() ([]byte, []int) {
+	return file_emx_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *TunnelTestReply) GetLatencyMs() int32 {
+	if x != nil {
+		return x.LatencyMs
+	}
+	return 0
+}
+
+func (x *TunnelTestReply) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *TunnelTestReply) GetExitIp() string {
+	if x != nil {
+		return x.ExitIp
+	}
+	return ""
+}
+
 type VpnInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -4409,7 +4601,7 @@ type VpnInfo struct {
 
 func (x *VpnInfo) Reset() {
 	*x = VpnInfo{}
-	mi := &file_emx_proto_msgTypes[68]
+	mi := &file_emx_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4421,7 +4613,7 @@ func (x *VpnInfo) String() string {
 func (*VpnInfo) ProtoMessage() {}
 
 func (x *VpnInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[68]
+	mi := &file_emx_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4434,7 +4626,7 @@ func (x *VpnInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnInfo.ProtoReflect.Descriptor instead.
 func (*VpnInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{68}
+	return file_emx_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *VpnInfo) GetName() string {
@@ -4523,7 +4715,7 @@ type VpnListReply struct {
 
 func (x *VpnListReply) Reset() {
 	*x = VpnListReply{}
-	mi := &file_emx_proto_msgTypes[69]
+	mi := &file_emx_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4535,7 +4727,7 @@ func (x *VpnListReply) String() string {
 func (*VpnListReply) ProtoMessage() {}
 
 func (x *VpnListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[69]
+	mi := &file_emx_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4548,7 +4740,7 @@ func (x *VpnListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnListReply.ProtoReflect.Descriptor instead.
 func (*VpnListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{69}
+	return file_emx_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *VpnListReply) GetVpns() []*VpnInfo {
@@ -4570,7 +4762,7 @@ type VpnCandidate struct {
 
 func (x *VpnCandidate) Reset() {
 	*x = VpnCandidate{}
-	mi := &file_emx_proto_msgTypes[70]
+	mi := &file_emx_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4582,7 +4774,7 @@ func (x *VpnCandidate) String() string {
 func (*VpnCandidate) ProtoMessage() {}
 
 func (x *VpnCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[70]
+	mi := &file_emx_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4595,7 +4787,7 @@ func (x *VpnCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnCandidate.ProtoReflect.Descriptor instead.
 func (*VpnCandidate) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{70}
+	return file_emx_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *VpnCandidate) GetName() string {
@@ -4635,7 +4827,7 @@ type VpnCandidatesReply struct {
 
 func (x *VpnCandidatesReply) Reset() {
 	*x = VpnCandidatesReply{}
-	mi := &file_emx_proto_msgTypes[71]
+	mi := &file_emx_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4647,7 +4839,7 @@ func (x *VpnCandidatesReply) String() string {
 func (*VpnCandidatesReply) ProtoMessage() {}
 
 func (x *VpnCandidatesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[71]
+	mi := &file_emx_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4660,7 +4852,7 @@ func (x *VpnCandidatesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnCandidatesReply.ProtoReflect.Descriptor instead.
 func (*VpnCandidatesReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{71}
+	return file_emx_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *VpnCandidatesReply) GetCandidates() []*VpnCandidate {
@@ -4682,7 +4874,7 @@ type VpnAddRequest struct {
 
 func (x *VpnAddRequest) Reset() {
 	*x = VpnAddRequest{}
-	mi := &file_emx_proto_msgTypes[72]
+	mi := &file_emx_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4694,7 +4886,7 @@ func (x *VpnAddRequest) String() string {
 func (*VpnAddRequest) ProtoMessage() {}
 
 func (x *VpnAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[72]
+	mi := &file_emx_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4707,7 +4899,7 @@ func (x *VpnAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnAddRequest.ProtoReflect.Descriptor instead.
 func (*VpnAddRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{72}
+	return file_emx_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *VpnAddRequest) GetName() string {
@@ -4748,7 +4940,7 @@ type VpnPasswordRequest struct {
 
 func (x *VpnPasswordRequest) Reset() {
 	*x = VpnPasswordRequest{}
-	mi := &file_emx_proto_msgTypes[73]
+	mi := &file_emx_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4760,7 +4952,7 @@ func (x *VpnPasswordRequest) String() string {
 func (*VpnPasswordRequest) ProtoMessage() {}
 
 func (x *VpnPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[73]
+	mi := &file_emx_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4773,7 +4965,7 @@ func (x *VpnPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnPasswordRequest.ProtoReflect.Descriptor instead.
 func (*VpnPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{73}
+	return file_emx_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *VpnPasswordRequest) GetName() string {
@@ -4799,7 +4991,7 @@ type VpnNameRequest struct {
 
 func (x *VpnNameRequest) Reset() {
 	*x = VpnNameRequest{}
-	mi := &file_emx_proto_msgTypes[74]
+	mi := &file_emx_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4811,7 +5003,7 @@ func (x *VpnNameRequest) String() string {
 func (*VpnNameRequest) ProtoMessage() {}
 
 func (x *VpnNameRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[74]
+	mi := &file_emx_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4824,7 +5016,7 @@ func (x *VpnNameRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnNameRequest.ProtoReflect.Descriptor instead.
 func (*VpnNameRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{74}
+	return file_emx_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *VpnNameRequest) GetName() string {
@@ -4845,7 +5037,7 @@ type VpnControlRequest struct {
 
 func (x *VpnControlRequest) Reset() {
 	*x = VpnControlRequest{}
-	mi := &file_emx_proto_msgTypes[75]
+	mi := &file_emx_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4857,7 +5049,7 @@ func (x *VpnControlRequest) String() string {
 func (*VpnControlRequest) ProtoMessage() {}
 
 func (x *VpnControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[75]
+	mi := &file_emx_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4870,7 +5062,7 @@ func (x *VpnControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnControlRequest.ProtoReflect.Descriptor instead.
 func (*VpnControlRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{75}
+	return file_emx_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *VpnControlRequest) GetName() string {
@@ -4906,7 +5098,7 @@ type NetInterface struct {
 
 func (x *NetInterface) Reset() {
 	*x = NetInterface{}
-	mi := &file_emx_proto_msgTypes[76]
+	mi := &file_emx_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4918,7 +5110,7 @@ func (x *NetInterface) String() string {
 func (*NetInterface) ProtoMessage() {}
 
 func (x *NetInterface) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[76]
+	mi := &file_emx_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4931,7 +5123,7 @@ func (x *NetInterface) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetInterface.ProtoReflect.Descriptor instead.
 func (*NetInterface) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{76}
+	return file_emx_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *NetInterface) GetName() string {
@@ -4971,7 +5163,7 @@ type InterfacesReply struct {
 
 func (x *InterfacesReply) Reset() {
 	*x = InterfacesReply{}
-	mi := &file_emx_proto_msgTypes[77]
+	mi := &file_emx_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4983,7 +5175,7 @@ func (x *InterfacesReply) String() string {
 func (*InterfacesReply) ProtoMessage() {}
 
 func (x *InterfacesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[77]
+	mi := &file_emx_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4996,7 +5188,7 @@ func (x *InterfacesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterfacesReply.ProtoReflect.Descriptor instead.
 func (*InterfacesReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{77}
+	return file_emx_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *InterfacesReply) GetInterfaces() []*NetInterface {
@@ -5015,7 +5207,7 @@ type InboundListReply struct {
 
 func (x *InboundListReply) Reset() {
 	*x = InboundListReply{}
-	mi := &file_emx_proto_msgTypes[78]
+	mi := &file_emx_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5027,7 +5219,7 @@ func (x *InboundListReply) String() string {
 func (*InboundListReply) ProtoMessage() {}
 
 func (x *InboundListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[78]
+	mi := &file_emx_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5040,7 +5232,7 @@ func (x *InboundListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundListReply.ProtoReflect.Descriptor instead.
 func (*InboundListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{78}
+	return file_emx_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *InboundListReply) GetInbounds() []*InboundInfo {
@@ -5061,7 +5253,7 @@ type InboundUserAddRequest struct {
 
 func (x *InboundUserAddRequest) Reset() {
 	*x = InboundUserAddRequest{}
-	mi := &file_emx_proto_msgTypes[79]
+	mi := &file_emx_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5073,7 +5265,7 @@ func (x *InboundUserAddRequest) String() string {
 func (*InboundUserAddRequest) ProtoMessage() {}
 
 func (x *InboundUserAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[79]
+	mi := &file_emx_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5086,7 +5278,7 @@ func (x *InboundUserAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundUserAddRequest.ProtoReflect.Descriptor instead.
 func (*InboundUserAddRequest) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{79}
+	return file_emx_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *InboundUserAddRequest) GetInboundId() uint32 {
@@ -5126,7 +5318,7 @@ type UserInfo struct {
 
 func (x *UserInfo) Reset() {
 	*x = UserInfo{}
-	mi := &file_emx_proto_msgTypes[80]
+	mi := &file_emx_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5138,7 +5330,7 @@ func (x *UserInfo) String() string {
 func (*UserInfo) ProtoMessage() {}
 
 func (x *UserInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[80]
+	mi := &file_emx_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5151,7 +5343,7 @@ func (x *UserInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserInfo.ProtoReflect.Descriptor instead.
 func (*UserInfo) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{80}
+	return file_emx_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *UserInfo) GetId() uint32 {
@@ -5219,7 +5411,7 @@ type InboundUserReply struct {
 
 func (x *InboundUserReply) Reset() {
 	*x = InboundUserReply{}
-	mi := &file_emx_proto_msgTypes[81]
+	mi := &file_emx_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5231,7 +5423,7 @@ func (x *InboundUserReply) String() string {
 func (*InboundUserReply) ProtoMessage() {}
 
 func (x *InboundUserReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[81]
+	mi := &file_emx_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5244,7 +5436,7 @@ func (x *InboundUserReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundUserReply.ProtoReflect.Descriptor instead.
 func (*InboundUserReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{81}
+	return file_emx_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *InboundUserReply) GetUser() *UserInfo {
@@ -5263,7 +5455,7 @@ type InboundUserListReply struct {
 
 func (x *InboundUserListReply) Reset() {
 	*x = InboundUserListReply{}
-	mi := &file_emx_proto_msgTypes[82]
+	mi := &file_emx_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5275,7 +5467,7 @@ func (x *InboundUserListReply) String() string {
 func (*InboundUserListReply) ProtoMessage() {}
 
 func (x *InboundUserListReply) ProtoReflect() protoreflect.Message {
-	mi := &file_emx_proto_msgTypes[82]
+	mi := &file_emx_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5288,7 +5480,7 @@ func (x *InboundUserListReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundUserListReply.ProtoReflect.Descriptor instead.
 func (*InboundUserListReply) Descriptor() ([]byte, []int) {
-	return file_emx_proto_rawDescGZIP(), []int{82}
+	return file_emx_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *InboundUserListReply) GetUsers() []*UserInfo {
@@ -5580,14 +5772,15 @@ const file_emx_proto_rawDesc = "" +
 	"\anetwork\x18\x04 \x01(\tR\anetwork\x12\x1a\n" +
 	"\bsecurity\x18\x05 \x01(\tR\bsecurity\"C\n" +
 	"\x11TemplateListReply\x12.\n" +
-	"\ttemplates\x18\x01 \x03(\v2\x10.emx.v1.TemplateR\ttemplates\"\xa2\x01\n" +
+	"\ttemplates\x18\x01 \x03(\v2\x10.emx.v1.TemplateR\ttemplates\"\xbc\x01\n" +
 	"\x0fEntryAddRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12#\n" +
 	"\routbound_json\x18\x03 \x01(\tR\foutboundJson\x12\x16\n" +
 	"\x06dialer\x18\x04 \x01(\tR\x06dialer\x12\x18\n" +
 	"\aenabled\x18\x05 \x01(\bR\aenabled\x12\x10\n" +
-	"\x03mux\x18\x06 \x01(\bR\x03mux\"\xb6\x02\n" +
+	"\x03mux\x18\x06 \x01(\bR\x03mux\x12\x18\n" +
+	"\areverse\x18\a \x01(\tR\areverse\"\xd0\x02\n" +
 	"\tEntryInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -5602,12 +5795,13 @@ const file_emx_proto_rawDesc = "" +
 	"\x0fshare_link_note\x18\n" +
 	" \x01(\tR\rshareLinkNote\x12\x14\n" +
 	"\x05spoof\x18\f \x01(\tR\x05spoof\x12\x10\n" +
-	"\x03via\x18\v \x01(\tR\x03via\"5\n" +
+	"\x03via\x18\v \x01(\tR\x03via\x12\x18\n" +
+	"\areverse\x18\r \x01(\tR\areverse\"5\n" +
 	"\n" +
 	"EntryReply\x12'\n" +
 	"\x05entry\x18\x01 \x01(\v2\x11.emx.v1.EntryInfoR\x05entry\"=\n" +
 	"\x0eEntryListReply\x12+\n" +
-	"\aentries\x18\x01 \x03(\v2\x11.emx.v1.EntryInfoR\aentries\"\xd9\x01\n" +
+	"\aentries\x18\x01 \x03(\v2\x11.emx.v1.EntryInfoR\aentries\"\xfa\x01\n" +
 	"\x11InboundAddRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\btemplate\x18\x02 \x01(\tR\btemplate\x12\x16\n" +
@@ -5618,7 +5812,9 @@ const file_emx_proto_rawDesc = "" +
 	"\x04path\x18\x06 \x01(\tR\x04path\x12\x14\n" +
 	"\x05email\x18\a \x01(\tR\x05email\x12\x1d\n" +
 	"\n" +
-	"xhttp_mode\x18\b \x01(\tR\txhttpMode\"\x97\x03\n" +
+	"xhttp_mode\x18\b \x01(\tR\txhttpMode\x12\x1f\n" +
+	"\vtunnel_code\x18\t \x01(\tR\n" +
+	"tunnelCode\"\x97\x03\n" +
 	"\vInboundInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -5644,7 +5840,18 @@ const file_emx_proto_rawDesc = "" +
 	"\ainbound\x18\x01 \x01(\v2\x13.emx.v1.InboundInfoR\ainbound\">\n" +
 	"\x14InboundTargetRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x16\n" +
-	"\x06target\x18\x02 \x01(\tR\x06target\"\x90\x02\n" +
+	"\x06target\x18\x02 \x01(\tR\x06target\"=\n" +
+	"\x13EntryReverseRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\rR\x02id\x12\x16\n" +
+	"\x06target\x18\x02 \x01(\tR\x06target\"5\n" +
+	"\x11TunnelTestRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\rR\x02id\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"_\n" +
+	"\x0fTunnelTestReply\x12\x1d\n" +
+	"\n" +
+	"latency_ms\x18\x01 \x01(\x05R\tlatencyMs\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12\x17\n" +
+	"\aexit_ip\x18\x03 \x01(\tR\x06exitIp\"\x90\x02\n" +
 	"\aVpnInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
@@ -5712,7 +5919,7 @@ const file_emx_proto_rawDesc = "" +
 	"\x10InboundUserReply\x12$\n" +
 	"\x04user\x18\x01 \x01(\v2\x10.emx.v1.UserInfoR\x04user\">\n" +
 	"\x14InboundUserListReply\x12&\n" +
-	"\x05users\x18\x01 \x03(\v2\x10.emx.v1.UserInfoR\x05users2\x82\x1c\n" +
+	"\x05users\x18\x01 \x03(\v2\x10.emx.v1.UserInfoR\x05users2\x88\x1d\n" +
 	"\x06Daemon\x12.\n" +
 	"\x04Ping\x12\x13.emx.v1.PingRequest\x1a\x11.emx.v1.PingReply\x124\n" +
 	"\x06Status\x12\x15.emx.v1.StatusRequest\x1a\x13.emx.v1.StatusReply\x12:\n" +
@@ -5737,7 +5944,8 @@ const file_emx_proto_rawDesc = "" +
 	"\rEntrySetSpoof\x12\x19.emx.v1.EntrySpoofRequest\x1a\x12.emx.v1.EntryReply\x12:\n" +
 	"\vEntrySetVia\x12\x17.emx.v1.EntryViaRequest\x1a\x12.emx.v1.EntryReply\x12<\n" +
 	"\vEntrySetMux\x12\x19.emx.v1.SetEnabledRequest\x1a\x12.emx.v1.EntryReply\x12@\n" +
-	"\x0eEntrySetDialer\x12\x1a.emx.v1.EntryDialerRequest\x1a\x12.emx.v1.EntryReply\x12I\n" +
+	"\x0eEntrySetDialer\x12\x1a.emx.v1.EntryDialerRequest\x1a\x12.emx.v1.EntryReply\x12B\n" +
+	"\x0fEntrySetReverse\x12\x1b.emx.v1.EntryReverseRequest\x1a\x12.emx.v1.EntryReply\x12I\n" +
 	"\x0fEntryBulkDialer\x12\x1e.emx.v1.EntryBulkDialerRequest\x1a\x16.emx.v1.EntryListReply\x12=\n" +
 	"\n" +
 	"InboundAdd\x12\x19.emx.v1.InboundAddRequest\x1a\x14.emx.v1.InboundReply\x126\n" +
@@ -5747,7 +5955,9 @@ const file_emx_proto_rawDesc = "" +
 	"\x10InboundGetConfig\x12\x11.emx.v1.IdRequest\x1a\x13.emx.v1.ConfigReply\x12B\n" +
 	"\x10InboundSetConfig\x12\x18.emx.v1.SetConfigRequest\x1a\x14.emx.v1.InboundReply\x12D\n" +
 	"\x11InboundSetEnabled\x12\x19.emx.v1.SetEnabledRequest\x1a\x14.emx.v1.InboundReply\x12F\n" +
-	"\x10InboundSetTarget\x12\x1c.emx.v1.InboundTargetRequest\x1a\x14.emx.v1.InboundReply\x124\n" +
+	"\x10InboundSetTarget\x12\x1c.emx.v1.InboundTargetRequest\x1a\x14.emx.v1.InboundReply\x12@\n" +
+	"\n" +
+	"TunnelTest\x12\x19.emx.v1.TunnelTestRequest\x1a\x17.emx.v1.TunnelTestReply\x124\n" +
 	"\n" +
 	"Interfaces\x12\r.emx.v1.Empty\x1a\x17.emx.v1.InterfacesReply\x12.\n" +
 	"\aVpnList\x12\r.emx.v1.Empty\x1a\x14.emx.v1.VpnListReply\x12:\n" +
@@ -5793,7 +6003,7 @@ func file_emx_proto_rawDescGZIP() []byte {
 	return file_emx_proto_rawDescData
 }
 
-var file_emx_proto_msgTypes = make([]protoimpl.MessageInfo, 83)
+var file_emx_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
 var file_emx_proto_goTypes = []any{
 	(*XrayRestartReply)(nil),        // 0: emx.v1.XrayRestartReply
 	(*TestRequest)(nil),             // 1: emx.v1.TestRequest
@@ -5863,21 +6073,24 @@ var file_emx_proto_goTypes = []any{
 	(*InboundInfo)(nil),             // 65: emx.v1.InboundInfo
 	(*InboundReply)(nil),            // 66: emx.v1.InboundReply
 	(*InboundTargetRequest)(nil),    // 67: emx.v1.InboundTargetRequest
-	(*VpnInfo)(nil),                 // 68: emx.v1.VpnInfo
-	(*VpnListReply)(nil),            // 69: emx.v1.VpnListReply
-	(*VpnCandidate)(nil),            // 70: emx.v1.VpnCandidate
-	(*VpnCandidatesReply)(nil),      // 71: emx.v1.VpnCandidatesReply
-	(*VpnAddRequest)(nil),           // 72: emx.v1.VpnAddRequest
-	(*VpnPasswordRequest)(nil),      // 73: emx.v1.VpnPasswordRequest
-	(*VpnNameRequest)(nil),          // 74: emx.v1.VpnNameRequest
-	(*VpnControlRequest)(nil),       // 75: emx.v1.VpnControlRequest
-	(*NetInterface)(nil),            // 76: emx.v1.NetInterface
-	(*InterfacesReply)(nil),         // 77: emx.v1.InterfacesReply
-	(*InboundListReply)(nil),        // 78: emx.v1.InboundListReply
-	(*InboundUserAddRequest)(nil),   // 79: emx.v1.InboundUserAddRequest
-	(*UserInfo)(nil),                // 80: emx.v1.UserInfo
-	(*InboundUserReply)(nil),        // 81: emx.v1.InboundUserReply
-	(*InboundUserListReply)(nil),    // 82: emx.v1.InboundUserListReply
+	(*EntryReverseRequest)(nil),     // 68: emx.v1.EntryReverseRequest
+	(*TunnelTestRequest)(nil),       // 69: emx.v1.TunnelTestRequest
+	(*TunnelTestReply)(nil),         // 70: emx.v1.TunnelTestReply
+	(*VpnInfo)(nil),                 // 71: emx.v1.VpnInfo
+	(*VpnListReply)(nil),            // 72: emx.v1.VpnListReply
+	(*VpnCandidate)(nil),            // 73: emx.v1.VpnCandidate
+	(*VpnCandidatesReply)(nil),      // 74: emx.v1.VpnCandidatesReply
+	(*VpnAddRequest)(nil),           // 75: emx.v1.VpnAddRequest
+	(*VpnPasswordRequest)(nil),      // 76: emx.v1.VpnPasswordRequest
+	(*VpnNameRequest)(nil),          // 77: emx.v1.VpnNameRequest
+	(*VpnControlRequest)(nil),       // 78: emx.v1.VpnControlRequest
+	(*NetInterface)(nil),            // 79: emx.v1.NetInterface
+	(*InterfacesReply)(nil),         // 80: emx.v1.InterfacesReply
+	(*InboundListReply)(nil),        // 81: emx.v1.InboundListReply
+	(*InboundUserAddRequest)(nil),   // 82: emx.v1.InboundUserAddRequest
+	(*UserInfo)(nil),                // 83: emx.v1.UserInfo
+	(*InboundUserReply)(nil),        // 84: emx.v1.InboundUserReply
+	(*InboundUserListReply)(nil),    // 85: emx.v1.InboundUserListReply
 }
 var file_emx_proto_depIdxs = []int32{
 	2,  // 0: emx.v1.TestReply.results:type_name -> emx.v1.TestResult
@@ -5899,12 +6112,12 @@ var file_emx_proto_depIdxs = []int32{
 	61, // 16: emx.v1.EntryReply.entry:type_name -> emx.v1.EntryInfo
 	61, // 17: emx.v1.EntryListReply.entries:type_name -> emx.v1.EntryInfo
 	65, // 18: emx.v1.InboundReply.inbound:type_name -> emx.v1.InboundInfo
-	68, // 19: emx.v1.VpnListReply.vpns:type_name -> emx.v1.VpnInfo
-	70, // 20: emx.v1.VpnCandidatesReply.candidates:type_name -> emx.v1.VpnCandidate
-	76, // 21: emx.v1.InterfacesReply.interfaces:type_name -> emx.v1.NetInterface
+	71, // 19: emx.v1.VpnListReply.vpns:type_name -> emx.v1.VpnInfo
+	73, // 20: emx.v1.VpnCandidatesReply.candidates:type_name -> emx.v1.VpnCandidate
+	79, // 21: emx.v1.InterfacesReply.interfaces:type_name -> emx.v1.NetInterface
 	65, // 22: emx.v1.InboundListReply.inbounds:type_name -> emx.v1.InboundInfo
-	80, // 23: emx.v1.InboundUserReply.user:type_name -> emx.v1.UserInfo
-	80, // 24: emx.v1.InboundUserListReply.users:type_name -> emx.v1.UserInfo
+	83, // 23: emx.v1.InboundUserReply.user:type_name -> emx.v1.UserInfo
+	83, // 24: emx.v1.InboundUserListReply.users:type_name -> emx.v1.UserInfo
 	42, // 25: emx.v1.Daemon.Ping:input_type -> emx.v1.PingRequest
 	44, // 26: emx.v1.Daemon.Status:input_type -> emx.v1.StatusRequest
 	47, // 27: emx.v1.Daemon.Shutdown:input_type -> emx.v1.ShutdownRequest
@@ -5928,105 +6141,109 @@ var file_emx_proto_depIdxs = []int32{
 	8,  // 45: emx.v1.Daemon.EntrySetVia:input_type -> emx.v1.EntryViaRequest
 	9,  // 46: emx.v1.Daemon.EntrySetMux:input_type -> emx.v1.SetEnabledRequest
 	37, // 47: emx.v1.Daemon.EntrySetDialer:input_type -> emx.v1.EntryDialerRequest
-	38, // 48: emx.v1.Daemon.EntryBulkDialer:input_type -> emx.v1.EntryBulkDialerRequest
-	64, // 49: emx.v1.Daemon.InboundAdd:input_type -> emx.v1.InboundAddRequest
-	33, // 50: emx.v1.Daemon.InboundList:input_type -> emx.v1.Empty
-	34, // 51: emx.v1.Daemon.InboundRemove:input_type -> emx.v1.IdRequest
-	35, // 52: emx.v1.Daemon.InboundDuplicate:input_type -> emx.v1.DuplicateRequest
-	34, // 53: emx.v1.Daemon.InboundGetConfig:input_type -> emx.v1.IdRequest
-	39, // 54: emx.v1.Daemon.InboundSetConfig:input_type -> emx.v1.SetConfigRequest
-	9,  // 55: emx.v1.Daemon.InboundSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	67, // 56: emx.v1.Daemon.InboundSetTarget:input_type -> emx.v1.InboundTargetRequest
-	33, // 57: emx.v1.Daemon.Interfaces:input_type -> emx.v1.Empty
-	33, // 58: emx.v1.Daemon.VpnList:input_type -> emx.v1.Empty
-	33, // 59: emx.v1.Daemon.VpnCandidates:input_type -> emx.v1.Empty
-	72, // 60: emx.v1.Daemon.VpnAdd:input_type -> emx.v1.VpnAddRequest
-	74, // 61: emx.v1.Daemon.VpnRemove:input_type -> emx.v1.VpnNameRequest
-	73, // 62: emx.v1.Daemon.VpnSetPassword:input_type -> emx.v1.VpnPasswordRequest
-	75, // 63: emx.v1.Daemon.VpnControl:input_type -> emx.v1.VpnControlRequest
-	79, // 64: emx.v1.Daemon.InboundUserAdd:input_type -> emx.v1.InboundUserAddRequest
-	34, // 65: emx.v1.Daemon.InboundUserList:input_type -> emx.v1.IdRequest
-	34, // 66: emx.v1.Daemon.InboundUserRemove:input_type -> emx.v1.IdRequest
-	9,  // 67: emx.v1.Daemon.InboundUserSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	33, // 68: emx.v1.Daemon.Winners:input_type -> emx.v1.Empty
-	12, // 69: emx.v1.Daemon.PoolHealth:input_type -> emx.v1.PoolHealthRequest
-	16, // 70: emx.v1.Daemon.Traffic:input_type -> emx.v1.TrafficRequest
-	33, // 71: emx.v1.Daemon.TrafficLive:input_type -> emx.v1.Empty
-	21, // 72: emx.v1.Daemon.TrafficRetention:input_type -> emx.v1.TrafficRetentionRequest
-	33, // 73: emx.v1.Daemon.ExportConfig:input_type -> emx.v1.Empty
-	40, // 74: emx.v1.Daemon.ImportConfig:input_type -> emx.v1.ImportRequest
-	23, // 75: emx.v1.Daemon.SubAdd:input_type -> emx.v1.SubAddRequest
-	33, // 76: emx.v1.Daemon.SubList:input_type -> emx.v1.Empty
-	34, // 77: emx.v1.Daemon.SubRemove:input_type -> emx.v1.IdRequest
-	9,  // 78: emx.v1.Daemon.SubSetEnabled:input_type -> emx.v1.SetEnabledRequest
-	27, // 79: emx.v1.Daemon.SubRefresh:input_type -> emx.v1.SubRefreshRequest
-	34, // 80: emx.v1.Daemon.SubNodes:input_type -> emx.v1.IdRequest
-	31, // 81: emx.v1.Daemon.SubSetNodeDisabled:input_type -> emx.v1.SubNodeDisabledRequest
-	32, // 82: emx.v1.Daemon.SubSetNodePinned:input_type -> emx.v1.SubNodePinnedRequest
-	5,  // 83: emx.v1.Daemon.SubRename:input_type -> emx.v1.RenameRequest
-	4,  // 84: emx.v1.Daemon.SubSetOptions:input_type -> emx.v1.SubOptionsRequest
-	43, // 85: emx.v1.Daemon.Ping:output_type -> emx.v1.PingReply
-	45, // 86: emx.v1.Daemon.Status:output_type -> emx.v1.StatusReply
-	48, // 87: emx.v1.Daemon.Shutdown:output_type -> emx.v1.ShutdownReply
-	0,  // 88: emx.v1.Daemon.XrayRestart:output_type -> emx.v1.XrayRestartReply
-	3,  // 89: emx.v1.Daemon.Test:output_type -> emx.v1.TestReply
-	36, // 90: emx.v1.Daemon.XrayConfig:output_type -> emx.v1.ConfigReply
-	50, // 91: emx.v1.Daemon.LogLevel:output_type -> emx.v1.LogLevelReply
-	57, // 92: emx.v1.Daemon.LogCap:output_type -> emx.v1.LogCapReply
-	52, // 93: emx.v1.Daemon.ProbeInterval:output_type -> emx.v1.ProbeIntervalReply
-	55, // 94: emx.v1.Daemon.AutoStrategy:output_type -> emx.v1.AutoStrategyReply
-	59, // 95: emx.v1.Daemon.TemplateList:output_type -> emx.v1.TemplateListReply
-	62, // 96: emx.v1.Daemon.EntryAdd:output_type -> emx.v1.EntryReply
-	63, // 97: emx.v1.Daemon.EntryList:output_type -> emx.v1.EntryListReply
-	33, // 98: emx.v1.Daemon.EntryRemove:output_type -> emx.v1.Empty
-	33, // 99: emx.v1.Daemon.EntryRename:output_type -> emx.v1.Empty
-	62, // 100: emx.v1.Daemon.EntryDuplicate:output_type -> emx.v1.EntryReply
-	36, // 101: emx.v1.Daemon.EntryGetConfig:output_type -> emx.v1.ConfigReply
-	62, // 102: emx.v1.Daemon.EntrySetConfig:output_type -> emx.v1.EntryReply
-	62, // 103: emx.v1.Daemon.EntrySetAddress:output_type -> emx.v1.EntryReply
-	62, // 104: emx.v1.Daemon.EntrySetSpoof:output_type -> emx.v1.EntryReply
-	62, // 105: emx.v1.Daemon.EntrySetVia:output_type -> emx.v1.EntryReply
-	62, // 106: emx.v1.Daemon.EntrySetMux:output_type -> emx.v1.EntryReply
-	62, // 107: emx.v1.Daemon.EntrySetDialer:output_type -> emx.v1.EntryReply
-	63, // 108: emx.v1.Daemon.EntryBulkDialer:output_type -> emx.v1.EntryListReply
-	66, // 109: emx.v1.Daemon.InboundAdd:output_type -> emx.v1.InboundReply
-	78, // 110: emx.v1.Daemon.InboundList:output_type -> emx.v1.InboundListReply
-	33, // 111: emx.v1.Daemon.InboundRemove:output_type -> emx.v1.Empty
-	66, // 112: emx.v1.Daemon.InboundDuplicate:output_type -> emx.v1.InboundReply
-	36, // 113: emx.v1.Daemon.InboundGetConfig:output_type -> emx.v1.ConfigReply
-	66, // 114: emx.v1.Daemon.InboundSetConfig:output_type -> emx.v1.InboundReply
-	66, // 115: emx.v1.Daemon.InboundSetEnabled:output_type -> emx.v1.InboundReply
-	66, // 116: emx.v1.Daemon.InboundSetTarget:output_type -> emx.v1.InboundReply
-	77, // 117: emx.v1.Daemon.Interfaces:output_type -> emx.v1.InterfacesReply
-	69, // 118: emx.v1.Daemon.VpnList:output_type -> emx.v1.VpnListReply
-	71, // 119: emx.v1.Daemon.VpnCandidates:output_type -> emx.v1.VpnCandidatesReply
-	68, // 120: emx.v1.Daemon.VpnAdd:output_type -> emx.v1.VpnInfo
-	33, // 121: emx.v1.Daemon.VpnRemove:output_type -> emx.v1.Empty
-	33, // 122: emx.v1.Daemon.VpnSetPassword:output_type -> emx.v1.Empty
-	68, // 123: emx.v1.Daemon.VpnControl:output_type -> emx.v1.VpnInfo
-	81, // 124: emx.v1.Daemon.InboundUserAdd:output_type -> emx.v1.InboundUserReply
-	82, // 125: emx.v1.Daemon.InboundUserList:output_type -> emx.v1.InboundUserListReply
-	33, // 126: emx.v1.Daemon.InboundUserRemove:output_type -> emx.v1.Empty
-	33, // 127: emx.v1.Daemon.InboundUserSetEnabled:output_type -> emx.v1.Empty
-	11, // 128: emx.v1.Daemon.Winners:output_type -> emx.v1.WinnersReply
-	15, // 129: emx.v1.Daemon.PoolHealth:output_type -> emx.v1.PoolHealthReply
-	18, // 130: emx.v1.Daemon.Traffic:output_type -> emx.v1.TrafficReply
-	20, // 131: emx.v1.Daemon.TrafficLive:output_type -> emx.v1.TrafficLiveReply
-	22, // 132: emx.v1.Daemon.TrafficRetention:output_type -> emx.v1.TrafficRetentionReply
-	36, // 133: emx.v1.Daemon.ExportConfig:output_type -> emx.v1.ConfigReply
-	41, // 134: emx.v1.Daemon.ImportConfig:output_type -> emx.v1.ImportReply
-	25, // 135: emx.v1.Daemon.SubAdd:output_type -> emx.v1.SubReply
-	26, // 136: emx.v1.Daemon.SubList:output_type -> emx.v1.SubListReply
-	33, // 137: emx.v1.Daemon.SubRemove:output_type -> emx.v1.Empty
-	33, // 138: emx.v1.Daemon.SubSetEnabled:output_type -> emx.v1.Empty
-	28, // 139: emx.v1.Daemon.SubRefresh:output_type -> emx.v1.SubRefreshReply
-	30, // 140: emx.v1.Daemon.SubNodes:output_type -> emx.v1.SubNodesReply
-	33, // 141: emx.v1.Daemon.SubSetNodeDisabled:output_type -> emx.v1.Empty
-	33, // 142: emx.v1.Daemon.SubSetNodePinned:output_type -> emx.v1.Empty
-	33, // 143: emx.v1.Daemon.SubRename:output_type -> emx.v1.Empty
-	25, // 144: emx.v1.Daemon.SubSetOptions:output_type -> emx.v1.SubReply
-	85, // [85:145] is the sub-list for method output_type
-	25, // [25:85] is the sub-list for method input_type
+	68, // 48: emx.v1.Daemon.EntrySetReverse:input_type -> emx.v1.EntryReverseRequest
+	38, // 49: emx.v1.Daemon.EntryBulkDialer:input_type -> emx.v1.EntryBulkDialerRequest
+	64, // 50: emx.v1.Daemon.InboundAdd:input_type -> emx.v1.InboundAddRequest
+	33, // 51: emx.v1.Daemon.InboundList:input_type -> emx.v1.Empty
+	34, // 52: emx.v1.Daemon.InboundRemove:input_type -> emx.v1.IdRequest
+	35, // 53: emx.v1.Daemon.InboundDuplicate:input_type -> emx.v1.DuplicateRequest
+	34, // 54: emx.v1.Daemon.InboundGetConfig:input_type -> emx.v1.IdRequest
+	39, // 55: emx.v1.Daemon.InboundSetConfig:input_type -> emx.v1.SetConfigRequest
+	9,  // 56: emx.v1.Daemon.InboundSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	67, // 57: emx.v1.Daemon.InboundSetTarget:input_type -> emx.v1.InboundTargetRequest
+	69, // 58: emx.v1.Daemon.TunnelTest:input_type -> emx.v1.TunnelTestRequest
+	33, // 59: emx.v1.Daemon.Interfaces:input_type -> emx.v1.Empty
+	33, // 60: emx.v1.Daemon.VpnList:input_type -> emx.v1.Empty
+	33, // 61: emx.v1.Daemon.VpnCandidates:input_type -> emx.v1.Empty
+	75, // 62: emx.v1.Daemon.VpnAdd:input_type -> emx.v1.VpnAddRequest
+	77, // 63: emx.v1.Daemon.VpnRemove:input_type -> emx.v1.VpnNameRequest
+	76, // 64: emx.v1.Daemon.VpnSetPassword:input_type -> emx.v1.VpnPasswordRequest
+	78, // 65: emx.v1.Daemon.VpnControl:input_type -> emx.v1.VpnControlRequest
+	82, // 66: emx.v1.Daemon.InboundUserAdd:input_type -> emx.v1.InboundUserAddRequest
+	34, // 67: emx.v1.Daemon.InboundUserList:input_type -> emx.v1.IdRequest
+	34, // 68: emx.v1.Daemon.InboundUserRemove:input_type -> emx.v1.IdRequest
+	9,  // 69: emx.v1.Daemon.InboundUserSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	33, // 70: emx.v1.Daemon.Winners:input_type -> emx.v1.Empty
+	12, // 71: emx.v1.Daemon.PoolHealth:input_type -> emx.v1.PoolHealthRequest
+	16, // 72: emx.v1.Daemon.Traffic:input_type -> emx.v1.TrafficRequest
+	33, // 73: emx.v1.Daemon.TrafficLive:input_type -> emx.v1.Empty
+	21, // 74: emx.v1.Daemon.TrafficRetention:input_type -> emx.v1.TrafficRetentionRequest
+	33, // 75: emx.v1.Daemon.ExportConfig:input_type -> emx.v1.Empty
+	40, // 76: emx.v1.Daemon.ImportConfig:input_type -> emx.v1.ImportRequest
+	23, // 77: emx.v1.Daemon.SubAdd:input_type -> emx.v1.SubAddRequest
+	33, // 78: emx.v1.Daemon.SubList:input_type -> emx.v1.Empty
+	34, // 79: emx.v1.Daemon.SubRemove:input_type -> emx.v1.IdRequest
+	9,  // 80: emx.v1.Daemon.SubSetEnabled:input_type -> emx.v1.SetEnabledRequest
+	27, // 81: emx.v1.Daemon.SubRefresh:input_type -> emx.v1.SubRefreshRequest
+	34, // 82: emx.v1.Daemon.SubNodes:input_type -> emx.v1.IdRequest
+	31, // 83: emx.v1.Daemon.SubSetNodeDisabled:input_type -> emx.v1.SubNodeDisabledRequest
+	32, // 84: emx.v1.Daemon.SubSetNodePinned:input_type -> emx.v1.SubNodePinnedRequest
+	5,  // 85: emx.v1.Daemon.SubRename:input_type -> emx.v1.RenameRequest
+	4,  // 86: emx.v1.Daemon.SubSetOptions:input_type -> emx.v1.SubOptionsRequest
+	43, // 87: emx.v1.Daemon.Ping:output_type -> emx.v1.PingReply
+	45, // 88: emx.v1.Daemon.Status:output_type -> emx.v1.StatusReply
+	48, // 89: emx.v1.Daemon.Shutdown:output_type -> emx.v1.ShutdownReply
+	0,  // 90: emx.v1.Daemon.XrayRestart:output_type -> emx.v1.XrayRestartReply
+	3,  // 91: emx.v1.Daemon.Test:output_type -> emx.v1.TestReply
+	36, // 92: emx.v1.Daemon.XrayConfig:output_type -> emx.v1.ConfigReply
+	50, // 93: emx.v1.Daemon.LogLevel:output_type -> emx.v1.LogLevelReply
+	57, // 94: emx.v1.Daemon.LogCap:output_type -> emx.v1.LogCapReply
+	52, // 95: emx.v1.Daemon.ProbeInterval:output_type -> emx.v1.ProbeIntervalReply
+	55, // 96: emx.v1.Daemon.AutoStrategy:output_type -> emx.v1.AutoStrategyReply
+	59, // 97: emx.v1.Daemon.TemplateList:output_type -> emx.v1.TemplateListReply
+	62, // 98: emx.v1.Daemon.EntryAdd:output_type -> emx.v1.EntryReply
+	63, // 99: emx.v1.Daemon.EntryList:output_type -> emx.v1.EntryListReply
+	33, // 100: emx.v1.Daemon.EntryRemove:output_type -> emx.v1.Empty
+	33, // 101: emx.v1.Daemon.EntryRename:output_type -> emx.v1.Empty
+	62, // 102: emx.v1.Daemon.EntryDuplicate:output_type -> emx.v1.EntryReply
+	36, // 103: emx.v1.Daemon.EntryGetConfig:output_type -> emx.v1.ConfigReply
+	62, // 104: emx.v1.Daemon.EntrySetConfig:output_type -> emx.v1.EntryReply
+	62, // 105: emx.v1.Daemon.EntrySetAddress:output_type -> emx.v1.EntryReply
+	62, // 106: emx.v1.Daemon.EntrySetSpoof:output_type -> emx.v1.EntryReply
+	62, // 107: emx.v1.Daemon.EntrySetVia:output_type -> emx.v1.EntryReply
+	62, // 108: emx.v1.Daemon.EntrySetMux:output_type -> emx.v1.EntryReply
+	62, // 109: emx.v1.Daemon.EntrySetDialer:output_type -> emx.v1.EntryReply
+	62, // 110: emx.v1.Daemon.EntrySetReverse:output_type -> emx.v1.EntryReply
+	63, // 111: emx.v1.Daemon.EntryBulkDialer:output_type -> emx.v1.EntryListReply
+	66, // 112: emx.v1.Daemon.InboundAdd:output_type -> emx.v1.InboundReply
+	81, // 113: emx.v1.Daemon.InboundList:output_type -> emx.v1.InboundListReply
+	33, // 114: emx.v1.Daemon.InboundRemove:output_type -> emx.v1.Empty
+	66, // 115: emx.v1.Daemon.InboundDuplicate:output_type -> emx.v1.InboundReply
+	36, // 116: emx.v1.Daemon.InboundGetConfig:output_type -> emx.v1.ConfigReply
+	66, // 117: emx.v1.Daemon.InboundSetConfig:output_type -> emx.v1.InboundReply
+	66, // 118: emx.v1.Daemon.InboundSetEnabled:output_type -> emx.v1.InboundReply
+	66, // 119: emx.v1.Daemon.InboundSetTarget:output_type -> emx.v1.InboundReply
+	70, // 120: emx.v1.Daemon.TunnelTest:output_type -> emx.v1.TunnelTestReply
+	80, // 121: emx.v1.Daemon.Interfaces:output_type -> emx.v1.InterfacesReply
+	72, // 122: emx.v1.Daemon.VpnList:output_type -> emx.v1.VpnListReply
+	74, // 123: emx.v1.Daemon.VpnCandidates:output_type -> emx.v1.VpnCandidatesReply
+	71, // 124: emx.v1.Daemon.VpnAdd:output_type -> emx.v1.VpnInfo
+	33, // 125: emx.v1.Daemon.VpnRemove:output_type -> emx.v1.Empty
+	33, // 126: emx.v1.Daemon.VpnSetPassword:output_type -> emx.v1.Empty
+	71, // 127: emx.v1.Daemon.VpnControl:output_type -> emx.v1.VpnInfo
+	84, // 128: emx.v1.Daemon.InboundUserAdd:output_type -> emx.v1.InboundUserReply
+	85, // 129: emx.v1.Daemon.InboundUserList:output_type -> emx.v1.InboundUserListReply
+	33, // 130: emx.v1.Daemon.InboundUserRemove:output_type -> emx.v1.Empty
+	33, // 131: emx.v1.Daemon.InboundUserSetEnabled:output_type -> emx.v1.Empty
+	11, // 132: emx.v1.Daemon.Winners:output_type -> emx.v1.WinnersReply
+	15, // 133: emx.v1.Daemon.PoolHealth:output_type -> emx.v1.PoolHealthReply
+	18, // 134: emx.v1.Daemon.Traffic:output_type -> emx.v1.TrafficReply
+	20, // 135: emx.v1.Daemon.TrafficLive:output_type -> emx.v1.TrafficLiveReply
+	22, // 136: emx.v1.Daemon.TrafficRetention:output_type -> emx.v1.TrafficRetentionReply
+	36, // 137: emx.v1.Daemon.ExportConfig:output_type -> emx.v1.ConfigReply
+	41, // 138: emx.v1.Daemon.ImportConfig:output_type -> emx.v1.ImportReply
+	25, // 139: emx.v1.Daemon.SubAdd:output_type -> emx.v1.SubReply
+	26, // 140: emx.v1.Daemon.SubList:output_type -> emx.v1.SubListReply
+	33, // 141: emx.v1.Daemon.SubRemove:output_type -> emx.v1.Empty
+	33, // 142: emx.v1.Daemon.SubSetEnabled:output_type -> emx.v1.Empty
+	28, // 143: emx.v1.Daemon.SubRefresh:output_type -> emx.v1.SubRefreshReply
+	30, // 144: emx.v1.Daemon.SubNodes:output_type -> emx.v1.SubNodesReply
+	33, // 145: emx.v1.Daemon.SubSetNodeDisabled:output_type -> emx.v1.Empty
+	33, // 146: emx.v1.Daemon.SubSetNodePinned:output_type -> emx.v1.Empty
+	33, // 147: emx.v1.Daemon.SubRename:output_type -> emx.v1.Empty
+	25, // 148: emx.v1.Daemon.SubSetOptions:output_type -> emx.v1.SubReply
+	87, // [87:149] is the sub-list for method output_type
+	25, // [25:87] is the sub-list for method input_type
 	25, // [25:25] is the sub-list for extension type_name
 	25, // [25:25] is the sub-list for extension extendee
 	0,  // [0:25] is the sub-list for field type_name
@@ -6043,7 +6260,7 @@ func file_emx_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_emx_proto_rawDesc), len(file_emx_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   83,
+			NumMessages:   86,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

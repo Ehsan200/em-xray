@@ -340,7 +340,8 @@ func (s *Store) DeleteEntry(id uint) error { return s.db.Delete(&XrayEntry{}, id
 
 // RenameEntry renames an entry and, atomically, everything bound to it by
 // name: every master's Dialer (xray:old → xray:new), every inbound Target
-// (master:old / xray:old), and the entry's traffic history (its outbound tag).
+// (master:old / xray:old), every reverse tunnel leaving by it, and the entry's
+// traffic history (its outbound tag).
 func (s *Store) RenameEntry(id uint, newName string) error {
 	name, err := ValidName(newName)
 	if err != nil {
@@ -424,7 +425,25 @@ func renameInboundTargets(tx *gorm.DB, old, name string) error {
 			return err
 		}
 	}
+	var ents []XrayEntry
+	if err := tx.Where("reverse <> ''").Find(&ents).Error; err != nil {
+		return err
+	}
+	for _, e := range ents {
+		kind, n, err := ParseTarget(e.Reverse)
+		if err != nil || (kind != KindMaster && kind != KindXray) || NormalizeName(n) != NormalizeName(old) {
+			continue
+		}
+		if err := tx.Model(&XrayEntry{}).Where("id = ?", e.ID).Update("reverse", kind+":"+name).Error; err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// RetargetTunnel points every inbound leaving by reverse tunnel old at name.
+func (s *Store) RetargetTunnel(old, name string) error {
+	return s.db.Model(&Inbound{}).Where("target = ?", KindReverse+":"+old).Update("target", KindReverse+":"+name).Error
 }
 
 // moveTrafficTag carries a tag's traffic history (hourly buckets + lifetime
@@ -622,7 +641,7 @@ func (s *Store) DuplicateEntry(id uint, newName string) (*XrayEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	dup := &XrayEntry{Name: defaultCopyName(newName, src.Name), Outbound: src.Outbound, Enabled: src.Enabled, Dialer: src.Dialer, Via: src.Via, Spoof: src.Spoof, Mux: src.Mux}
+	dup := &XrayEntry{Name: defaultCopyName(newName, src.Name), Outbound: src.Outbound, Enabled: src.Enabled, Dialer: src.Dialer, Via: src.Via, Spoof: src.Spoof, Mux: src.Mux, Reverse: src.Reverse}
 	if err := s.CreateEntry(dup); err != nil {
 		return nil, err
 	}

@@ -43,6 +43,23 @@ func (s *Server) EntryAdd(ctx context.Context, req *emxv1.EntryAddRequest) (*emx
 	if outbound == "" {
 		return nil, fmt.Errorf("entry needs a --link or --outbound")
 	}
+	outbound, isReverse := xray.NormalizeReverseOutbound(outbound)
+	reverse := strings.TrimSpace(req.Reverse)
+	if isReverse && reverse == "" {
+		reverse = xray.TargetDirect
+	}
+	if reverse != "" {
+		if strings.TrimSpace(req.Dialer) != "" {
+			return nil, fmt.Errorf("a reverse tunnel can't have a dialer")
+		}
+		if err := xray.CheckReverseOutbound(outbound); err != nil {
+			return nil, err
+		}
+		var err error
+		if reverse, err = s.checkReverseTarget(reverse); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.validateDialer(req.Dialer, req.Name); err != nil {
 		return nil, err
 	}
@@ -51,7 +68,7 @@ func (s *Server) EntryAdd(ctx context.Context, req *emxv1.EntryAddRequest) (*emx
 			return nil, err
 		}
 	}
-	e := &xray.XrayEntry{Name: req.Name, Outbound: outbound, Enabled: true, Dialer: req.Dialer, Mux: req.Mux}
+	e := &xray.XrayEntry{Name: req.Name, Outbound: outbound, Enabled: true, Dialer: req.Dialer, Mux: req.Mux && reverse == "", Reverse: reverse}
 	if err := s.store.CreateEntry(e); err != nil {
 		return nil, err
 	}
@@ -122,6 +139,12 @@ func (s *Server) EntrySetConfig(ctx context.Context, req *emxv1.SetConfigRequest
 	e, err := s.store.GetEntry(uint(req.Id))
 	if err != nil {
 		return nil, err
+	}
+	req.Json, _ = xray.NormalizeReverseOutbound(req.Json)
+	if e.IsReverse() {
+		if err := xray.CheckReverseOutbound(req.Json); err != nil {
+			return nil, fmt.Errorf("entry %q is a reverse tunnel: %w", e.Name, err)
+		}
 	}
 	if e.IsMaster() {
 		if err := xray.CheckMasterOutbound(req.Json); err != nil {
@@ -293,6 +316,9 @@ func (s *Server) EntryBulkDialer(ctx context.Context, req *emxv1.EntryBulkDialer
 			return nil, fmt.Errorf("%s: %w", c.e.Name, err)
 		}
 		if c.dialer != "" {
+			if c.e.IsReverse() {
+				return nil, fmt.Errorf("%s is a reverse tunnel: it can't have a dialer", c.e.Name)
+			}
 			if err := xray.CheckMasterOutbound(c.e.Outbound); err != nil {
 				return nil, fmt.Errorf("%s: %w", c.e.Name, err)
 			}
@@ -350,6 +376,9 @@ func (s *Server) validateDialerWith(dialer, selfName string, proposed map[string
 				return fmt.Errorf("dialer references unknown entry %q", r.Name)
 			}
 			if e, err := s.store.GetEntryByName(r.Name); err == nil {
+				if e.IsReverse() {
+					return fmt.Errorf("dialer member %q is a reverse tunnel: nothing can leave through it", r.Name)
+				}
 				if err := xray.CheckMemberOutbound(e.Outbound); err != nil {
 					return fmt.Errorf("dialer member %q: %w", r.Name, err)
 				}
@@ -383,7 +412,7 @@ func entryInfo(e xray.XrayEntry) *emxv1.EntryInfo {
 	info := &emxv1.EntryInfo{
 		Id: uint32(e.ID), Name: e.Name, Enabled: e.Enabled,
 		IsMaster: e.IsMaster(), Dialer: e.Dialer,
-		Mux: e.Mux, MuxNote: note, Protocol: ob.Protocol, Via: e.Via, Spoof: e.Spoof,
+		Mux: e.Mux, MuxNote: note, Protocol: ob.Protocol, Via: e.Via, Spoof: e.Spoof, Reverse: e.Reverse,
 	}
 	if link, err := xray.OutboundLink(e.Outbound, e.Name); err != nil {
 		info.ShareLinkNote = err.Error()
@@ -401,6 +430,9 @@ func (s *Server) EntrySetMux(ctx context.Context, req *emxv1.SetEnabledRequest) 
 		return nil, err
 	}
 	if req.Enabled {
+		if e.IsReverse() {
+			return nil, fmt.Errorf("mux can't apply to %q: a reverse tunnel is multiplexed already", e.Name)
+		}
 		if ok, why := xray.MuxSupport(e.Outbound); !ok {
 			return nil, fmt.Errorf("mux can't apply to %q: %s", e.Name, why)
 		}
@@ -570,8 +602,15 @@ func sortTrafficDesc(items []*emxv1.TrafficItem) {
 // ---- inbounds --------------------------------------------------------------
 
 func (s *Server) InboundAdd(ctx context.Context, req *emxv1.InboundAddRequest) (*emxv1.InboundReply, error) {
-	if _, err := s.checkTarget(req.Target); err != nil {
+	if req.TunnelCode != "" {
+		return s.addTunnelFromCode(req.TunnelCode)
+	}
+	target, err := s.checkTarget(req.Target)
+	if err != nil {
 		return nil, err
+	}
+	if target == xray.TargetTunnel && req.Template == "" {
+		req.Template = xray.TunnelReality
 	}
 	in, err := xray.NewInboundFromTemplate(req.Name, req.Template, req.Target)
 	if err != nil {
@@ -596,6 +635,11 @@ func (s *Server) InboundAdd(ctx context.Context, req *emxv1.InboundAddRequest) (
 	if req.Port != 0 {
 		in.Port = int(req.Port)
 	}
+	if in.IsTunnel() {
+		if err := s.checkNewTunnel(*in); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.store.CreateInbound(in); err != nil {
 		return nil, err
 	}
@@ -618,6 +662,11 @@ func (s *Server) InboundList(context.Context, *emxv1.Empty) (*emxv1.InboundListR
 }
 
 func (s *Server) InboundRemove(ctx context.Context, req *emxv1.IdRequest) (*emxv1.Empty, error) {
+	if in, err := s.store.GetInbound(uint(req.Id)); err == nil && in.IsTunnel() {
+		if err := s.tunnelFree(in.Name); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.store.DeleteInbound(uint(req.Id)); err != nil {
 		return nil, err
 	}
@@ -688,6 +737,9 @@ func (s *Server) InboundSetConfig(ctx context.Context, req *emxv1.SetConfigReque
 	if edited.Target, err = s.checkTarget(edited.Target); err != nil {
 		return nil, err
 	}
+	if err := checkTunnelChange(*cur, edited); err != nil {
+		return nil, err
+	}
 	if err := xray.Materialize(&edited); err != nil {
 		return nil, err
 	}
@@ -697,6 +749,11 @@ func (s *Server) InboundSetConfig(ctx context.Context, req *emxv1.SetConfigReque
 	}
 	if err := s.store.UpdateInbound(&edited); err != nil {
 		return nil, err
+	}
+	if edited.IsTunnel() && edited.Name != cur.Name {
+		if err := s.store.RetargetTunnel(cur.Name, edited.Name); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.sup.Reconcile(); err != nil {
 		return nil, fmt.Errorf("saved, but reconcile failed (check your JSON): %w", err)

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -85,6 +86,20 @@ func updateCmd() *cobra.Command {
 			}
 			dctx, cancel := context.WithTimeout(cmd.Context(), downloadBudget)
 			defer cancel()
+			exe, err := executable()
+			if err != nil {
+				return err
+			}
+			if r, err := filepath.EvalSymlinks(exe); err == nil {
+				exe = r
+			}
+			g, err := guardUpdate(cmd, exe, version)
+			if err != nil {
+				return err
+			}
+			if err := g.keepBinary(); err != nil {
+				return err
+			}
 			fmt.Fprintln(out, "downloading…")
 			if err := selfupdate.Apply(dctx, hc, url, progressLine(out)); err != nil {
 				return fmt.Errorf("download %s: %w", rel.Tag, err)
@@ -95,7 +110,7 @@ func updateCmd() *cobra.Command {
 				fmt.Fprintln(out, "restart the daemon to run the new version:  emx restart")
 				return nil
 			}
-			return finishUpdate(cmd, rel.Tag)
+			return g.finish(cmd, rel.Tag)
 		},
 	}
 	c.Flags().BoolVar(&checkOnly, "check", false, "only report whether an update is available")
@@ -332,7 +347,7 @@ func verifyRuntime(cmd *cobra.Command, want string) error {
 		cancel()
 		versionOK := sameVersion(got, want)
 		xrayUp := st != nil && st.Xray != nil && st.Xray.Running
-		if versionOK && (xrayUp || !hasEnabledInbound(cmd)) {
+		if versionOK && (xrayUp || !hasWork(cmd)) {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -372,9 +387,10 @@ func sameVersion(got, want string) bool {
 	return strings.TrimPrefix(got, "v") == strings.TrimPrefix(want, "v")
 }
 
-// hasEnabledInbound reports whether xray has anything to serve; without one
-// the daemon intentionally keeps xray down.
-func hasEnabledInbound(cmd *cobra.Command) bool {
+// hasWork reports whether xray has anything to serve: an inbound, or the
+// external end of a reverse tunnel. Without either the daemon intentionally
+// keeps xray down.
+func hasWork(cmd *cobra.Command) bool {
 	ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
 	defer cancel()
 	c, conn, err := dialReady(ctx)
@@ -388,6 +404,15 @@ func hasEnabledInbound(cmd *cobra.Command) bool {
 	}
 	for _, in := range list.Inbounds {
 		if in.Enabled {
+			return true
+		}
+	}
+	ents, err := c.EntryList(ctx, &emxv1.Empty{})
+	if err != nil {
+		return true
+	}
+	for _, e := range ents.Entries {
+		if e.Enabled && e.Reverse != "" {
 			return true
 		}
 	}

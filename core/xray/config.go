@@ -75,6 +75,17 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 		if err != nil {
 			return nil, fmt.Errorf("entry %q: %w", e.Name, err)
 		}
+		if e.IsReverse() {
+			// The external end of a reverse tunnel. A blackhole here is an
+			// entry whose way out is missing (bindEntries): left as it is.
+			if ob["protocol"] != "blackhole" {
+				if err := setReverse(ob, ReverseInTag(e.Name)); err != nil {
+					return nil, fmt.Errorf("entry %q: %w", e.Name, err)
+				}
+			}
+			outbounds = append(outbounds, ob)
+			continue
+		}
 		if e.Mux {
 			applyMux(ob)
 		}
@@ -95,14 +106,26 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 		haveOut[tag] = true
 	}
 	// One interface-bound freedom outbound per interface or VPN an enabled
-	// inbound targets: xray binds its sockets to the device (SO_BINDTODEVICE
+	// inbound or reverse tunnel targets: xray binds its sockets to the device (SO_BINDTODEVICE
 	// on Linux), so the traffic leaves by that interface, not the default
 	// route. While the interface is missing the outbound is a blackhole.
+	var targets []string
 	for _, in := range ins {
-		if !in.Enabled {
-			continue
+		if in.Enabled {
+			targets = append(targets, in.Target)
 		}
-		if kind, name, err := ParseTarget(in.Target); err == nil && (kind == KindIface || kind == KindVPN) {
+		if in.IsTunnel() {
+			// xray adds this outbound itself once the external server connects.
+			haveOut[ReverseTag(in.Name)] = true
+		}
+	}
+	for _, e := range ents {
+		if e.Enabled && e.IsReverse() {
+			targets = append(targets, e.Reverse)
+		}
+	}
+	for _, target := range targets {
+		if kind, name, err := ParseTarget(target); err == nil && (kind == KindIface || kind == KindVPN) {
 			tag := IfaceTag(name)
 			if kind == KindVPN {
 				tag = VPNTag(name)
@@ -130,6 +153,9 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 			return nil, fmt.Errorf("inbound %q: %w", in.Name, err)
 		}
 		inboundsJSON = append(inboundsJSON, ib)
+		if in.IsTunnel() {
+			continue // its client only carries the tunnel; xray refuses it anything else
+		}
 
 		outTag, err := outboundTagFor(in.Target)
 		if err != nil {
@@ -143,6 +169,30 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 			"inboundTag":  []any{"in-" + sanitizeKey(in.Name)},
 			"outboundTag": outTag,
 		})
+	}
+	// External ends of reverse tunnels: what arrives leaves by the entry's
+	// Reverse target. Through this server's own connection, its users must not
+	// reach the server itself or its local network.
+	guarded := false
+	for _, e := range ents {
+		if !e.Enabled || !e.IsReverse() {
+			continue
+		}
+		outTag, err := outboundTagFor(e.Reverse)
+		if err != nil {
+			return nil, fmt.Errorf("entry %q: %w", e.Name, err)
+		}
+		if !haveOut[outTag] {
+			return nil, fmt.Errorf("reverse tunnel %q leaves by %q but no such outbound", e.Name, e.Reverse)
+		}
+		from := []any{ReverseInTag(e.Name)}
+		if outTag == "direct" {
+			guarded = true
+			rules = append(rules, map[string]any{
+				"type": "field", "inboundTag": from, "ip": privateNets, "outboundTag": "block",
+			})
+		}
+		rules = append(rules, map[string]any{"type": "field", "inboundTag": from, "outboundTag": outTag})
 	}
 
 	cfg := map[string]any{
@@ -165,7 +215,7 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 	rules = append([]any{map[string]any{
 		"type": "field", "inboundTag": []any{ApiTag}, "outboundTag": ApiTag,
 	}}, rules...)
-	if ib, rs := checkInbound(ents, haveOut); ib != nil {
+	if ib, rs := checkInbound(ents, ins, haveOut); ib != nil {
 		inboundsJSON = append(inboundsJSON, ib)
 		rules = append(rules, rs...)
 	}
@@ -276,6 +326,11 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 	cfg["api"] = map[string]any{"tag": ApiTag, "services": services}
 
 	routing := map[string]any{"rules": rules}
+	if guarded {
+		// Resolve a name before matching an ip rule, or a domain pointing at a
+		// private address would pass the guard above.
+		routing["domainStrategy"] = "IPOnDemand"
+	}
 	if len(balancers) > 0 {
 		routing["balancers"] = balancers
 	}
@@ -383,6 +438,8 @@ func outboundTagFor(target string) (string, error) {
 		return IfaceTag(name), nil
 	case KindVPN:
 		return VPNTag(name), nil
+	case KindReverse:
+		return ReverseTag(name), nil
 	default:
 		return "", fmt.Errorf("unhandled target kind %q", kind)
 	}
@@ -450,6 +507,10 @@ func inboundClients(in Inbound) []any {
 		email = PrimaryUserEmail(in.Name)
 	}
 	clients := []any{clientObject(in.Protocol, in.UUID, in.Password, email, in.Flow)}
+	if in.IsTunnel() {
+		clients[0].(map[string]any)["reverse"] = map[string]any{"tag": ReverseTag(in.Name)}
+		return clients
+	}
 	for _, u := range in.Users {
 		clients = append(clients, clientObject(in.Protocol, u.UUID, u.Password, u.Email, in.Flow))
 	}

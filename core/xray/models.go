@@ -142,7 +142,11 @@ type XrayEntry struct {
 	Spoof string
 	// Mux opts the entry's outbound into xray mux.cool where MuxSupport allows
 	// (see mux.go); ignored elsewhere.
-	Mux       bool
+	Mux bool
+	// Reverse makes the entry the external end of a reverse tunnel (reverse.go):
+	// it is the target traffic arriving through the tunnel leaves by, "" = a
+	// normal entry.
+	Reverse   string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -198,7 +202,8 @@ type Inbound struct {
 	// port is Port. Auto-detected/overridable; may be a placeholder.
 	PublicHost string
 
-	// Target egress: "master:NAME" | "xray:NAME" | "vpn:NAME" | "iface:NAME" | "direct".
+	// Target egress: "master:NAME" | "xray:NAME" | "vpn:NAME" | "iface:NAME" |
+	// "reverse:NAME" | "direct", or "tunnel" (see reverse.go).
 	// iface leaves this box out of the named network interface (a second
 	// uplink, a VPN tunnel like wg0) instead of the default route.
 	Target string `gorm:"not null"`
@@ -236,6 +241,10 @@ const (
 	KindXray     = "xray"
 	KindIface    = "iface"
 	KindVPN      = "vpn"
+	// TargetTunnel marks the inbound an external server's reverse tunnel
+	// connects to; KindReverse leaves through the tunnel inbound of that name.
+	TargetTunnel = "tunnel"
+	KindReverse  = "reverse"
 )
 
 // ifaceNameRe matches a network interface name (Linux caps them at 15 bytes).
@@ -248,12 +257,15 @@ func ParseTarget(t string) (kind, name string, err error) {
 	if t == "" || t == TargetDirect {
 		return TargetDirect, "", nil
 	}
+	if t == TargetTunnel {
+		return TargetTunnel, "", nil
+	}
 	k, n, ok := strings.Cut(t, ":")
 	if !ok || n == "" {
-		return "", "", fmt.Errorf("bad target %q (want master:NAME | xray:NAME | vpn:NAME | iface:NAME | direct)", t)
+		return "", "", fmt.Errorf("bad target %q (want master:NAME | xray:NAME | vpn:NAME | iface:NAME | reverse:NAME | direct)", t)
 	}
 	switch k {
-	case KindMaster, KindXray, KindVPN:
+	case KindMaster, KindXray, KindVPN, KindReverse:
 		return k, n, nil
 	case KindIface:
 		if !ifaceNameRe.MatchString(n) {
@@ -275,8 +287,8 @@ func CanonicalTarget(t string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if kind == TargetDirect {
-		return TargetDirect, nil
+	if kind == TargetDirect || kind == TargetTunnel {
+		return kind, nil
 	}
 	return kind + ":" + name, nil
 }

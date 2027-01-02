@@ -47,16 +47,23 @@ func IsWireGuard(outbound string) bool {
 }
 
 // checkInbound is the loopback inbound and routing rules that let emx itself
-// leave through any enabled entry by user name: the daemon to test its
+// leave through any enabled entry or reverse tunnel by user name: the daemon to test its
 // WireGuard exits, and `emx update` to reach GitHub when this box can't. nil
 // without entries. haveOut holds the outbound tags of this config.
-func checkInbound(entries []XrayEntry, haveOut map[string]bool) (map[string]any, []any) {
-	var accounts, rules []any
+func checkInbound(entries []XrayEntry, inbounds []Inbound, haveOut map[string]bool) (map[string]any, []any) {
+	var exits []CheckExit
 	for _, e := range entries {
-		x := checkExit(e)
-		if !e.Enabled || !haveOut[x.Tag] {
-			continue
+		if x := checkExit(e); e.Enabled && !e.IsReverse() && haveOut[x.Tag] {
+			exits = append(exits, x)
 		}
+	}
+	for _, in := range inbounds {
+		if in.Enabled && in.IsTunnel() {
+			exits = append(exits, TunnelCheck(in))
+		}
+	}
+	var accounts, rules []any
+	for _, x := range exits {
 		accounts = append(accounts, map[string]any{"user": x.User, "pass": x.Pass})
 		rules = append(rules, map[string]any{
 			"type": "field", "inboundTag": []any{CheckTag}, "user": []any{x.User}, "outboundTag": x.Tag,
@@ -81,7 +88,7 @@ type ExitProxy struct {
 }
 
 // ExitProxies lists the ways out a generated config offers over loopback: each
-// enabled entry through the check inbound, then socks inbounds aimed at
+// enabled entry and reverse tunnel through the check inbound, then socks inbounds aimed at
 // something the check inbound doesn't reach (a VPN or an interface).
 func ExitProxies(config []byte) ([]ExitProxy, error) {
 	var cfg struct {
@@ -141,7 +148,7 @@ func ExitProxies(config []byte) ([]ExitProxy, error) {
 				}
 				reached[exit] = true
 				out = append(out, ExitProxy{
-					Name: strings.TrimPrefix(exit, "out-"), Addr: net.JoinHostPort(host, strconv.Itoa(in.Port)),
+					Name: strings.TrimPrefix(strings.TrimPrefix(exit, "out-"), "rev-"), Addr: net.JoinHostPort(host, strconv.Itoa(in.Port)),
 					User: a.User, Pass: a.Pass,
 				})
 			}

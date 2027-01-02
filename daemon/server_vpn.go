@@ -195,6 +195,9 @@ func (s *Server) VpnRemove(ctx context.Context, req *emxv1.VpnNameRequest) (*emx
 		return nil, err
 	}
 	for _, e := range ents {
+		if e.Reverse == xray.KindVPN+":"+v.Name {
+			return nil, fmt.Errorf("reverse tunnel %q leaves by this VPN; change where it leaves first", e.Name)
+		}
 		if e.Via == xray.KindVPN+":"+v.Name {
 			return nil, fmt.Errorf("entry %q leaves by this VPN; change that first (emx entry via %d none)", e.Name, e.ID)
 		}

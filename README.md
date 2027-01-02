@@ -232,6 +232,26 @@ EMX_PROXY=tg EMX_PROXY_USER=alice EMX_PROXY_PASS=s3cret sudo -E emx update
 
 `HTTPS_PROXY` / `HTTP_PROXY` are honoured too.
 
+### Installing a build you uploaded
+
+Without GitHub, from your own build or a downloaded release archive:
+
+```bash
+make build-linux && scp dist/emx-linux-amd64 my-vps:            # on your computer (ARCH=arm64 for arm)
+chmod +x emx-linux-amd64 && sudo ./emx-linux-amd64 install      # on the server
+```
+
+Once this version is installed, `sudo emx install [file or folder]` also works: given a folder (default:
+the current one) it takes the newest upload, and release `.tar.gz` files work as they are. Also in the
+TUI: Restart → Install an uploaded build.
+
+### What protects your data
+
+`emx update` and `emx install` copy the database to `backups/` beside it before changing anything (the
+last 5 are kept) and stop if that fails. Afterwards they check that the new daemon and xray run and that
+no configuration row is missing; if not, the previous build is put back. `sudo emx install --previous`
+goes back by hand.
+
 ---
 
 ## Concepts
@@ -244,7 +264,7 @@ EMX_PROXY=tg EMX_PROXY_USER=alice EMX_PROXY_PASS=s3cret sudo -E emx update
 | **Node** | One pool member, ranked by the burst observatory's rolling pings. Never listens on a port. |
 | **Inbound** | A listener you expose, routed to a **Target**. |
 | **User** | An extra client on an inbound — own credential/link, own traffic, optional byte cap. |
-| **Target** | `master:NAME` (fastest node) · `xray:NAME` (one entry) · `vpn:NAME` (out a VPN tunnel emx controls) · `iface:NAME` (out a chosen network interface) · `direct` (this server's IP). |
+| **Target** | `master:NAME` (fastest node) · `xray:NAME` (one entry) · `vpn:NAME` (out a VPN tunnel emx controls) · `iface:NAME` (out a chosen network interface) · `reverse:NAME` (through the external server of a [reverse tunnel](#reverse-tunnels)) · `direct` (this server's IP). |
 
 `iface:NAME` sends an inbound's traffic straight out of one network interface of this server — a
 second uplink, a VPN tunnel such as `wg0` — instead of the default route: xray binds the sockets to
@@ -291,6 +311,8 @@ emx entry test [id]
 emx entry address <id> <ip> [--vpn NAME | --iface IF]    move a Cloudflare-fronted entry to another edge IP
 emx entry spoof <id> <[method:]domain|none>     show the network a fake SNI first
 emx entry via <id> <vpn:NAME|iface:NAME|none>   reach its server through a VPN or interface, live
+emx reverse                                  reverse tunnels, step by step
+emx entry add <name> --link <link> --reverse direct    external end of a reverse tunnel
 emx scan [entry-id] [--vpn NAME | --iface IF] [--ips FILE] [--per-24 N | --all] [--rate N] [--test N] [--download] [--spoof SNI] [--apply] [-o FILE]
 ```
 
@@ -445,6 +467,39 @@ emx auto-strategy [--window 10m] [--flips N] [--flapping PCT] [--pick-loss N] [-
 ```
 
 Run any group without a subcommand on a terminal for its menu; on a pipe it prints help.
+
+### Reverse tunnels
+
+Two servers, for when the one your users can reach has no free internet:
+
+```
+users → INTERNAL server ⇐ tunnel ⇐ EXTERNAL server → final internet
+```
+
+The **external** server gives the final internet. It dials the internal one (VLESS reverse over XHTTP)
+and keeps that connection open. The **internal** server is where users connect; it needs no way out.
+
+Run `sudo emx reverse` on **either** server and say which one it is. The setup ends with one line to
+paste on the other server:
+
+| Started on | You carry | To |
+|---|---|---|
+| internal | the tunnel's `vless://` link | external |
+| external | a setup code, `emx-tunnel-…` (holds the private key) | internal |
+
+How the external server reaches the internal one:
+
+- **REALITY**: no domain. The internal server must be able to open a real HTTPS site at any time; the
+  setup checks this and asks for another one, for example a domestic site, when it can't.
+- **TLS, self-signed**: no domain, and works when the internal server can open nothing at all.
+- **Caddy + domain**: optional, for HTTPS on 443 behind Caddy or Cloudflare.
+
+On the internal server, *Test* shows whether the external one is connected and the IP sites see. Any
+inbound uses the tunnel with target `reverse:NAME`. While it is down those inbounds are blocked; they
+never use the internal server's own IP. On the external server the traffic leaves by its own internet
+or by any other target (an entry, WARP, a VPN); with its own internet, users can't reach the external
+server itself or its private network. Changing or removing the external end restarts xray there,
+because xray keeps a tunnel open otherwise.
 
 ### VPN tunnels
 

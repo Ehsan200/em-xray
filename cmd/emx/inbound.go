@@ -241,7 +241,7 @@ func inboundAddCmd() *cobra.Command {
 		},
 	}
 	c.Flags().StringVarP(&template, "template", "t", "", "template name (default vless-reality; see: emx template ls)")
-	c.Flags().StringVar(&target, "to", "", "egress target: master:NAME | xray:NAME | vpn:NAME (see `emx vpn ls`) | iface:NAME (a network interface, see `emx in interfaces`) | direct")
+	c.Flags().StringVar(&target, "to", "", "egress target: master:NAME | xray:NAME | vpn:NAME (see `emx vpn ls`) | iface:NAME (a network interface, see `emx in interfaces`) | reverse:NAME | tunnel (see `emx reverse --help`) | direct")
 	c.Flags().StringVar(&host, "host", "", "public host/IP clients dial (for the share link)")
 	c.Flags().StringVar(&domain, "domain", "", "public domain for Caddy and the client link")
 	c.Flags().IntVar(&port, "port", 0, "listen port (0 = auto-assign)")

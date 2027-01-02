@@ -155,7 +155,11 @@ func (s *Supervisor) startLastGoodLocked() {
 		return
 	}
 	inbounds, err := s.store.ListInbounds()
-	if err != nil || !routable(inbounds) {
+	if err != nil {
+		return
+	}
+	entries, err := s.store.ListEntries()
+	if err != nil || !routable(inbounds, entries) {
 		return
 	}
 	cfg, err := os.ReadFile(s.paths.XrayConfig())
@@ -216,12 +220,12 @@ func (s *Supervisor) reconcileOnceLocked() error {
 		}
 		if s.running != nil && bytes.Equal(s.running, cfg) {
 			// Already validated when it was applied.
-			return s.applyLocked(inbounds, slots, cfg)
+			return s.applyLocked(inbounds, entries, slots, cfg)
 		}
 		verr := s.testConfig(cfg)
 		if verr == nil {
 			s.setConfigError("")
-			return s.applyLocked(inbounds, slots, cfg)
+			return s.applyLocked(inbounds, entries, slots, cfg)
 		}
 		if m, ok := memberForTag(slots, rejectedTag(verr)); ok && attempt < 16 {
 			s.log.Printf("xray rejects pool node %s — left out of its pool: %v", s.memberName(m.Key), verr)
@@ -250,8 +254,8 @@ func memberForTag(slots []xray.Slot, tag string) (xray.SlotMember, bool) {
 // applyLocked brings xray to cfg: start it, leave it alone (identical),
 // apply the difference live through the api, or — only when the api can't
 // express the change or a call fails — restart it. Callers hold s.mu.
-func (s *Supervisor) applyLocked(inbounds []xray.Inbound, slots []xray.Slot, cfg []byte) error {
-	if !routable(inbounds) {
+func (s *Supervisor) applyLocked(inbounds []xray.Inbound, entries []xray.XrayEntry, slots []xray.Slot, cfg []byte) error {
+	if !routable(inbounds, entries) {
 		if s.wd.IsStarted() {
 			s.log.Print("reconcile: no routable entries — stopping xray")
 			s.wd.Stop(5 * time.Second)
@@ -762,7 +766,12 @@ func (s *Supervisor) resolveDialerMembers(refs []xray.DialerRef, byName map[stri
 
 // routable reports whether xray has anything to serve: any enabled inbound with
 // a TCP port or Unix socket.
-func routable(inbounds []xray.Inbound) bool {
+func routable(inbounds []xray.Inbound, entries []xray.XrayEntry) bool {
+	for _, e := range entries {
+		if e.Enabled && e.IsReverse() {
+			return true
+		}
+	}
 	for _, in := range inbounds {
 		if in.Enabled && (in.Port != 0 || xray.IsUnixInbound(in)) {
 			return true

@@ -13,6 +13,9 @@ func (s *Server) InboundUserAdd(ctx context.Context, req *emxv1.InboundUserAddRe
 	if err != nil {
 		return nil, err
 	}
+	if in.IsTunnel() {
+		return nil, fmt.Errorf("%q is a reverse tunnel for the external server; add users to an inbound that targets reverse:%s", in.Name, in.Name)
+	}
 	u, err := xray.NewInboundUser(in, req.Name, req.ByteCap)
 	if err != nil {
 		return nil, err

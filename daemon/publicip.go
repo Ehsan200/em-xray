@@ -19,7 +19,11 @@ var publicIPServices = []string{
 // detectPublicIP best-effort resolves this host's public IP by asking the given
 // echo services in turn. Returns "" if none answer with a valid address.
 func detectPublicIP(ctx context.Context, services []string) string {
-	client := &http.Client{Timeout: 3 * time.Second}
+	return publicIPVia(ctx, &http.Client{Timeout: 3 * time.Second}, services)
+}
+
+// publicIPVia is detectPublicIP as seen from wherever client leaves.
+func publicIPVia(ctx context.Context, client *http.Client, services []string) string {
 	for _, url := range services {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {

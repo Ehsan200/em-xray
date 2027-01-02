@@ -154,7 +154,7 @@ func entryRenameCmd() *cobra.Command {
 }
 
 func entryAddCmd() *cobra.Command {
-	var link, outbound, dialer string
+	var link, outbound, dialer, reverse string
 	var mux bool
 	c := &cobra.Command{
 		Use:   "add [name]",
@@ -176,7 +176,7 @@ func entryAddCmd() *cobra.Command {
 			}
 			defer conn.Close()
 			reply, err := client.EntryAdd(ctx, &emxv1.EntryAddRequest{
-				Name: name, Link: link, OutboundJson: outbound, Dialer: dialer, Mux: mux,
+				Name: name, Link: link, OutboundJson: outbound, Dialer: dialer, Mux: mux, Reverse: reverse,
 			})
 			if err != nil {
 				return err
@@ -185,6 +185,8 @@ func entryAddCmd() *cobra.Command {
 			kind := "entry"
 			if e.IsMaster {
 				kind = "master"
+			} else if e.Reverse != "" {
+				kind = "reverse tunnel"
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "added %s %q (id %d)\n", kind, e.Name, e.Id)
 			if mux && e.MuxNote != "" {
@@ -196,6 +198,7 @@ func entryAddCmd() *cobra.Command {
 	c.Flags().StringVar(&link, "link", "", "vless/vmess/trojan/ss/hysteria2 share link")
 	c.Flags().StringVar(&outbound, "outbound", "", "raw outbound JSON")
 	c.Flags().StringVar(&dialer, "dialer", "", "dialer refs (xray:N,xraysub:N,proxy:N) — makes a master")
+	c.Flags().StringVar(&reverse, "reverse", "", "external end of a reverse tunnel: where its traffic leaves (direct | xray:N | vpn:N | iface:N), see `emx reverse --help`")
 	c.Flags().BoolVar(&mux, "mux", false, "multiplex connections over a few tunnels (see `emx entry mux`)")
 	return c
 }
@@ -223,6 +226,8 @@ func entryListCmd() *cobra.Command {
 				kind := "entry"
 				if e.IsMaster {
 					kind = "master"
+				} else if e.Reverse != "" {
+					kind = "reverse→" + e.Reverse
 				}
 				fmt.Fprintf(tw, "%d\t%s\t%s\t%v\t%s\t%s\t%s\t%s\n", e.Id, e.Name, kind, e.Enabled, muxLabel(e), e.Dialer, e.Via, e.Spoof)
 			}

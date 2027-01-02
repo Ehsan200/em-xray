@@ -4,6 +4,7 @@ package selfupdate
 
 import (
 	"archive/tar"
+	"bufio"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -295,7 +296,12 @@ func Apply(ctx context.Context, c *http.Client, url string, progress func(done, 
 func download(ctx context.Context, c *http.Client, url string, progress func(done, total int64), stallAfter time.Duration, dst io.Writer) error {
 	src := &resumeReader{ctx: ctx, client: client(c), url: url, stallAfter: stallAfter, report: progress, total: -1}
 	defer src.Close()
-	gz, err := gzip.NewReader(io.LimitReader(src, maxDownload))
+	return extract(io.LimitReader(src, maxDownload), dst)
+}
+
+// extract writes the `emx` entry of a release .tar.gz to dst.
+func extract(src io.Reader, dst io.Writer) error {
+	gz, err := gzip.NewReader(src)
 	if err != nil {
 		return err
 	}
@@ -321,4 +327,36 @@ func download(ctx context.Context, c *http.Client, url string, progress func(don
 			return nil
 		}
 	}
+}
+
+// Stage copies the emx build in src, a binary or a release .tar.gz, to an
+// executable temp file beside target, ready to be renamed over it.
+func Stage(src, target string) (string, error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	dir := filepath.Dir(target)
+	tmp, err := os.CreateTemp(dir, ".emx-update-*")
+	if err != nil {
+		return "", fmt.Errorf("cannot write to %s (run it with sudo): %w", dir, err)
+	}
+	r := bufio.NewReader(in)
+	if magic, _ := r.Peek(2); len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
+		err = extract(r, tmp)
+	} else {
+		_, err = io.Copy(tmp, r)
+	}
+	if err == nil {
+		err = tmp.Chmod(0o755)
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return "", fmt.Errorf("read %s: %w", src, err)
+	}
+	return tmp.Name(), nil
 }

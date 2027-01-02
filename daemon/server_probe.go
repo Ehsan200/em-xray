@@ -96,6 +96,9 @@ func (s *Server) testItems(req *emxv1.TestRequest, relays *spoofRelays) ([]xray.
 		if err != nil {
 			return nil, 0, err
 		}
+		if e.IsReverse() {
+			return nil, 0, fmt.Errorf("%q is a reverse tunnel: test it on the internal server", e.Name)
+		}
 		if len(req.Addresses) > 0 {
 			items, err := s.addressItems(e, req.Addresses, req.Via, req.Spoof, relays)
 			return items, 0, err
@@ -117,6 +120,9 @@ func (s *Server) testItems(req *emxv1.TestRequest, relays *spoofRelays) ([]xray.
 		}
 		var items []xray.ProbeItem
 		for _, e := range entries {
+			if e.IsReverse() {
+				continue // only carries traffic the other way
+			}
 			items = append(items, xray.ProbeItem{ID: e.ID, Name: e.Name, Outbound: e.Outbound})
 		}
 		return items, 0, nil

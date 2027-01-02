@@ -36,6 +36,7 @@ service Daemon {
   rpc EntrySetVia(EntryViaRequest) returns (EntryReply);         // reach its server through a VPN or interface
   rpc EntrySetMux(SetEnabledRequest) returns (EntryReply);  // per-entry mux.cool opt-in
   rpc EntrySetDialer(EntryDialerRequest) returns (EntryReply); // set/clear a master's dialer refs
+  rpc EntrySetReverse(EntryReverseRequest) returns (EntryReply); // where a reverse tunnel's traffic leaves (external server)
   rpc EntryBulkDialer(EntryBulkDialerRequest) returns (EntryListReply); // several at once, one apply
 
   // Inbounds (server listeners routed to a target).
@@ -47,6 +48,7 @@ service Daemon {
   rpc InboundSetConfig(SetConfigRequest) returns (InboundReply);
   rpc InboundSetEnabled(SetEnabledRequest) returns (InboundReply); // off = not served, config kept
   rpc InboundSetTarget(InboundTargetRequest) returns (InboundReply); // change where its traffic egresses
+  rpc TunnelTest(TunnelTestRequest) returns (TunnelTestReply);       // is the external server connected, and its exit IP
   rpc Interfaces(Empty) returns (InterfacesReply);                   // this server's network interfaces (iface: targets)
 
   // VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
@@ -438,6 +440,9 @@ message EntryAddRequest {
   string dialer = 4;        // non-empty => master
   bool enabled = 5;
   bool mux = 6;             // opt the outbound into mux.cool (where supported)
+  // Non-empty => the external end of a reverse tunnel: the target its traffic
+  // leaves by (direct | xray:NAME | master:NAME | vpn:NAME | iface:NAME).
+  string reverse = 7;
 }
 message EntryInfo {
   uint32 id = 1;
@@ -452,6 +457,7 @@ message EntryInfo {
   string share_link_note = 10; // why there is no share link
   string spoof = 12;           // fake SNI shown ahead of the real one, "" = none
   string via = 11;             // vpn:NAME | iface:NAME, "" = default route
+  string reverse = 13;         // external end of a reverse tunnel: where its traffic leaves, "" = normal entry
 }
 message EntryReply { EntryInfo entry = 1; }
 message EntryListReply { repeated EntryInfo entries = 1; }
@@ -459,12 +465,13 @@ message EntryListReply { repeated EntryInfo entries = 1; }
 message InboundAddRequest {
   string name = 1;
   string template = 2;    // "" => default (vless-reality)
-  string target = 3;      // master:NAME | xray:NAME | direct
+  string target = 3;      // master:NAME | xray:NAME | reverse:NAME | direct | tunnel (an external server connects here)
   string public_host = 4; // address clients dial (for the share link)
   int32 port = 5;         // 0 => auto-assign (or no TCP port for Unix sockets)
   string path = 6;        // transport path; blank => template default/random
   string email = 7;       // primary client's stats identity
   string xhttp_mode = 8;  // auto|packet-up|stream-up|stream-one
+  string tunnel_code = 9; // a tunnel set up on the external server; replaces every other field
 }
 message InboundInfo {
   uint32 id = 1;
@@ -489,6 +496,23 @@ message InboundReply { InboundInfo inbound = 1; }
 message InboundTargetRequest {
   uint32 id = 1;
   string target = 2; // master:NAME | xray:NAME | iface:NAME | direct
+}
+
+// EntryReverseRequest changes where a reverse tunnel's traffic leaves.
+message EntryReverseRequest {
+  uint32 id = 1;
+  string target = 2;
+}
+
+// TunnelTestRequest fetches url through a tunnel inbound (internal server).
+message TunnelTestRequest {
+  uint32 id = 1;
+  string url = 2; // "" => the usual probe URL, and look up the exit IP
+}
+message TunnelTestReply {
+  int32 latency_ms = 1;
+  string error = 2;   // "" = the tunnel carries traffic
+  string exit_ip = 3; // the address the final net is seen from, "" = unknown
 }
 
 message VpnInfo {

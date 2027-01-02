@@ -63,6 +63,15 @@ func (s *Server) checkTarget(target string) (string, error) {
 		if kind == xray.KindMaster && !e.IsMaster() {
 			return "", fmt.Errorf("entry %q has no dialer — target it as xray:%s", name, name)
 		}
+		if e.IsReverse() {
+			return "", fmt.Errorf("entry %q is a reverse tunnel: it brings traffic in, nothing can leave through it", name)
+		}
+	case xray.KindReverse:
+		in, err := s.store.GetInboundByName(name)
+		if err != nil || !in.IsTunnel() {
+			return "", fmt.Errorf("no reverse tunnel named %q on this server", name)
+		}
+		return xray.KindReverse + ":" + in.Name, nil
 	}
 	return canon, nil
 }
@@ -75,6 +84,11 @@ func (s *Server) InboundSetTarget(ctx context.Context, req *emxv1.InboundTargetR
 	}
 	target, err := s.checkTarget(req.Target)
 	if err != nil {
+		return nil, err
+	}
+	next := *in
+	next.Target = target
+	if err := checkTunnelChange(*in, next); err != nil {
 		return nil, err
 	}
 	in.Target = target

@@ -42,6 +42,7 @@ const (
 	Daemon_EntrySetVia_FullMethodName           = "/emx.v1.Daemon/EntrySetVia"
 	Daemon_EntrySetMux_FullMethodName           = "/emx.v1.Daemon/EntrySetMux"
 	Daemon_EntrySetDialer_FullMethodName        = "/emx.v1.Daemon/EntrySetDialer"
+	Daemon_EntrySetReverse_FullMethodName       = "/emx.v1.Daemon/EntrySetReverse"
 	Daemon_EntryBulkDialer_FullMethodName       = "/emx.v1.Daemon/EntryBulkDialer"
 	Daemon_InboundAdd_FullMethodName            = "/emx.v1.Daemon/InboundAdd"
 	Daemon_InboundList_FullMethodName           = "/emx.v1.Daemon/InboundList"
@@ -51,6 +52,7 @@ const (
 	Daemon_InboundSetConfig_FullMethodName      = "/emx.v1.Daemon/InboundSetConfig"
 	Daemon_InboundSetEnabled_FullMethodName     = "/emx.v1.Daemon/InboundSetEnabled"
 	Daemon_InboundSetTarget_FullMethodName      = "/emx.v1.Daemon/InboundSetTarget"
+	Daemon_TunnelTest_FullMethodName            = "/emx.v1.Daemon/TunnelTest"
 	Daemon_Interfaces_FullMethodName            = "/emx.v1.Daemon/Interfaces"
 	Daemon_VpnList_FullMethodName               = "/emx.v1.Daemon/VpnList"
 	Daemon_VpnCandidates_FullMethodName         = "/emx.v1.Daemon/VpnCandidates"
@@ -114,6 +116,7 @@ type DaemonClient interface {
 	EntrySetVia(ctx context.Context, in *EntryViaRequest, opts ...grpc.CallOption) (*EntryReply, error)
 	EntrySetMux(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*EntryReply, error)
 	EntrySetDialer(ctx context.Context, in *EntryDialerRequest, opts ...grpc.CallOption) (*EntryReply, error)
+	EntrySetReverse(ctx context.Context, in *EntryReverseRequest, opts ...grpc.CallOption) (*EntryReply, error)
 	EntryBulkDialer(ctx context.Context, in *EntryBulkDialerRequest, opts ...grpc.CallOption) (*EntryListReply, error)
 	// Inbounds (server listeners routed to a target).
 	InboundAdd(ctx context.Context, in *InboundAddRequest, opts ...grpc.CallOption) (*InboundReply, error)
@@ -124,6 +127,7 @@ type DaemonClient interface {
 	InboundSetConfig(ctx context.Context, in *SetConfigRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	InboundSetEnabled(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	InboundSetTarget(ctx context.Context, in *InboundTargetRequest, opts ...grpc.CallOption) (*InboundReply, error)
+	TunnelTest(ctx context.Context, in *TunnelTestRequest, opts ...grpc.CallOption) (*TunnelTestReply, error)
 	Interfaces(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*InterfacesReply, error)
 	// VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
 	VpnList(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*VpnListReply, error)
@@ -401,6 +405,16 @@ func (c *daemonClient) EntrySetDialer(ctx context.Context, in *EntryDialerReques
 	return out, nil
 }
 
+func (c *daemonClient) EntrySetReverse(ctx context.Context, in *EntryReverseRequest, opts ...grpc.CallOption) (*EntryReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EntryReply)
+	err := c.cc.Invoke(ctx, Daemon_EntrySetReverse_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *daemonClient) EntryBulkDialer(ctx context.Context, in *EntryBulkDialerRequest, opts ...grpc.CallOption) (*EntryListReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(EntryListReply)
@@ -485,6 +499,16 @@ func (c *daemonClient) InboundSetTarget(ctx context.Context, in *InboundTargetRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(InboundReply)
 	err := c.cc.Invoke(ctx, Daemon_InboundSetTarget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) TunnelTest(ctx context.Context, in *TunnelTestRequest, opts ...grpc.CallOption) (*TunnelTestReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TunnelTestReply)
+	err := c.cc.Invoke(ctx, Daemon_TunnelTest_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -804,6 +828,7 @@ type DaemonServer interface {
 	EntrySetVia(context.Context, *EntryViaRequest) (*EntryReply, error)
 	EntrySetMux(context.Context, *SetEnabledRequest) (*EntryReply, error)
 	EntrySetDialer(context.Context, *EntryDialerRequest) (*EntryReply, error)
+	EntrySetReverse(context.Context, *EntryReverseRequest) (*EntryReply, error)
 	EntryBulkDialer(context.Context, *EntryBulkDialerRequest) (*EntryListReply, error)
 	// Inbounds (server listeners routed to a target).
 	InboundAdd(context.Context, *InboundAddRequest) (*InboundReply, error)
@@ -814,6 +839,7 @@ type DaemonServer interface {
 	InboundSetConfig(context.Context, *SetConfigRequest) (*InboundReply, error)
 	InboundSetEnabled(context.Context, *SetEnabledRequest) (*InboundReply, error)
 	InboundSetTarget(context.Context, *InboundTargetRequest) (*InboundReply, error)
+	TunnelTest(context.Context, *TunnelTestRequest) (*TunnelTestReply, error)
 	Interfaces(context.Context, *Empty) (*InterfacesReply, error)
 	// VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
 	VpnList(context.Context, *Empty) (*VpnListReply, error)
@@ -930,6 +956,9 @@ func (UnimplementedDaemonServer) EntrySetMux(context.Context, *SetEnabledRequest
 func (UnimplementedDaemonServer) EntrySetDialer(context.Context, *EntryDialerRequest) (*EntryReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method EntrySetDialer not implemented")
 }
+func (UnimplementedDaemonServer) EntrySetReverse(context.Context, *EntryReverseRequest) (*EntryReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method EntrySetReverse not implemented")
+}
 func (UnimplementedDaemonServer) EntryBulkDialer(context.Context, *EntryBulkDialerRequest) (*EntryListReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method EntryBulkDialer not implemented")
 }
@@ -956,6 +985,9 @@ func (UnimplementedDaemonServer) InboundSetEnabled(context.Context, *SetEnabledR
 }
 func (UnimplementedDaemonServer) InboundSetTarget(context.Context, *InboundTargetRequest) (*InboundReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method InboundSetTarget not implemented")
+}
+func (UnimplementedDaemonServer) TunnelTest(context.Context, *TunnelTestRequest) (*TunnelTestReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method TunnelTest not implemented")
 }
 func (UnimplementedDaemonServer) Interfaces(context.Context, *Empty) (*InterfacesReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Interfaces not implemented")
@@ -1476,6 +1508,24 @@ func _Daemon_EntrySetDialer_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Daemon_EntrySetReverse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EntryReverseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).EntrySetReverse(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_EntrySetReverse_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).EntrySetReverse(ctx, req.(*EntryReverseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Daemon_EntryBulkDialer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(EntryBulkDialerRequest)
 	if err := dec(in); err != nil {
@@ -1634,6 +1684,24 @@ func _Daemon_InboundSetTarget_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DaemonServer).InboundSetTarget(ctx, req.(*InboundTargetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_TunnelTest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TunnelTestRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).TunnelTest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_TunnelTest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).TunnelTest(ctx, req.(*TunnelTestRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2242,6 +2310,10 @@ var Daemon_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Daemon_EntrySetDialer_Handler,
 		},
 		{
+			MethodName: "EntrySetReverse",
+			Handler:    _Daemon_EntrySetReverse_Handler,
+		},
+		{
 			MethodName: "EntryBulkDialer",
 			Handler:    _Daemon_EntryBulkDialer_Handler,
 		},
@@ -2276,6 +2348,10 @@ var Daemon_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InboundSetTarget",
 			Handler:    _Daemon_InboundSetTarget_Handler,
+		},
+		{
+			MethodName: "TunnelTest",
+			Handler:    _Daemon_TunnelTest_Handler,
 		},
 		{
 			MethodName: "Interfaces",

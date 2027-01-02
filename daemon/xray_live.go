@@ -38,6 +38,7 @@ type liveConfig struct {
 	dialerOf  map[string]string          // outbound tag → its sockopt.dialerProxy ("" = none)
 	creds     map[string]map[string]bool // inbound tag → client credentials it accepts
 	firstOut  string                     // tag of the first outbound
+	strategy  string                     // routing.domainStrategy
 	routing   string
 }
 
@@ -62,6 +63,11 @@ func parseLiveConfig(raw []byte) (liveConfig, error) {
 	if lc.routing, err = canonicalJSON(top["routing"]); err != nil {
 		return liveConfig{}, err
 	}
+	var routing struct {
+		DomainStrategy string `json:"domainStrategy"`
+	}
+	_ = json.Unmarshal(top["routing"], &routing)
+	lc.strategy = routing.DomainStrategy
 	if _, err = taggedObjects(top["inbounds"], lc.inbounds, nil); err != nil {
 		return liveConfig{}, fmt.Errorf("inbounds: %w", err)
 	}
@@ -177,6 +183,17 @@ func inboundCredentials(obj string) map[string]bool {
 	return out
 }
 
+// isReverseOutbound reports whether an outbound is the external end of a
+// reverse tunnel.
+func isReverseOutbound(obj string) bool {
+	var ob struct {
+		Settings struct {
+			Reverse json.RawMessage `json:"reverse"`
+		} `json:"settings"`
+	}
+	return json.Unmarshal([]byte(obj), &ob) == nil && len(ob.Settings.Reverse) > 0
+}
+
 // livePlan is the API work that turns one config into another.
 type livePlan struct {
 	restart bool   // a change the API can't express
@@ -198,6 +215,15 @@ func planLive(old, want liveConfig) livePlan {
 		return livePlan{restart: true, why: "a section the api can't change (log, api, stats, policy, observatory, metrics) differs"}
 	case old.firstOut != want.firstOut:
 		return livePlan{restart: true, why: "the first (default) outbound changed"}
+	case old.strategy != want.strategy:
+		return livePlan{restart: true, why: "the routing domain strategy changed (the api only replaces rules)"}
+	}
+	// The external end of a reverse tunnel keeps its connection, and goes on
+	// serving it, after the outbound is removed (verified against v26.3.27).
+	for tag, o := range old.outbounds {
+		if isReverseOutbound(o) && want.outbounds[tag] != o {
+			return livePlan{restart: true, why: "reverse tunnel " + tag + " changed or was removed (it only closes on restart)"}
+		}
 	}
 	// Revocation must cut live sessions. xray keeps every connection an
 	// inbound already accepted when that inbound is removed or replaced, so a

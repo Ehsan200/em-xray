@@ -92,6 +92,7 @@ func (s *Supervisor) egressState(inbounds []xray.Inbound, entries []xray.XrayEnt
 	for _, e := range entries {
 		if e.Enabled {
 			look(e.Via)
+			look(e.Reverse)
 		}
 	}
 	var id []string
