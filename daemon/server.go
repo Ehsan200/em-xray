@@ -31,8 +31,8 @@ type Server struct {
 	stopOnce sync.Once
 	stop     chan struct{}
 
-	pubMu sync.Mutex
-	pubIP string // cached detected public IP for share-link hosts
+	pubMu     sync.Mutex
+	pubLookup *publicIPLookup // latest public IP detection, for share-link hosts
 
 	updMu     sync.Mutex
 	latestVer string // newest release tag seen by the periodic update checker
