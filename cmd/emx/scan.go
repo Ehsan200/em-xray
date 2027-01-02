@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -68,7 +69,9 @@ func scanCmd() *cobra.Command {
 			"  emx scan 3                          scan on entry 3's port, test, choose\n" +
 			"  emx scan 3 --vpn office --apply     through a VPN; the entry uses it from then on\n" +
 			"  emx scan 3 --ips cf_clean.json      start from a masscan result\n" +
-			"  emx scan --port 2087 --all -o cf_clean.json\n\n" +
+			"  emx scan -p 2087 --all --rate 7000 -o cf_clean.json\n" +
+			"  emx scan -p 2087 --ips ranges.txt --all --rate 7000 -o cf_clean.json\n\n" +
+			"The last two are what masscan -p2087 -iL ranges.txt --rate 7000 -oJ cf_clean.json does.\n" +
 			"Ctrl-C during the scan stops it and carries on with what answered so far.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -117,7 +120,7 @@ func scanCmd() *cobra.Command {
 		},
 	}
 	f := c.Flags()
-	f.IntVar(&o.port, "port", 0, fmt.Sprintf("port to scan without an entry (default %d); with one, its own port is used", defaultScanPort))
+	f.IntVarP(&o.port, "port", "p", 0, fmt.Sprintf("port to scan without an entry (default %d); with one, its own port is used", defaultScanPort))
 	f.StringVar(&vpnName, "vpn", "", "scan and test through this VPN (emx vpn ls); on apply the entry uses it too")
 	f.StringVar(&iface, "iface", "", "the same through a network interface")
 	f.StringVar(&o.spoof, "spoof", "", "test with this fake `SNI` shown first, see emx entry spoof (none = without); on apply the entry keeps it")
@@ -307,11 +310,7 @@ func runScan(ctx context.Context, cl emxv1.DaemonClient, out, errOut io.Writer, 
 		return err
 	}
 	if o.out != "" {
-		f, err := os.Create(o.out)
-		if err != nil {
-			return err
-		}
-		if err := errors.Join(cfscan.WriteJSON(f, hits, o.port), f.Close()); err != nil {
+		if err := writeHits(o.out, hits, o.port); err != nil {
 			return err
 		}
 		fmt.Fprintf(errOut, "wrote %d addresses to %s\n", len(hits), o.out)
@@ -363,6 +362,16 @@ func runScan(ctx context.Context, cl emxv1.DaemonClient, out, errOut io.Writer, 
 	setCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	return setEntryAddress(setCtx, cl, out, o.entryID, pick, o.via, o.spoof)
+}
+
+// writeHits saves hits in masscan's JSON layout.
+func writeHits(file string, hits []cfscan.Hit, port int) error {
+	f, err := os.Create(file)
+	if err != nil {
+		return err
+	}
+	w := bufio.NewWriter(f) // a full scan can have a million
+	return errors.Join(cfscan.WriteJSON(w, hits, port), w.Flush(), f.Close())
 }
 
 func viaFlag(via string) string {

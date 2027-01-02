@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -242,6 +243,69 @@ func runInput(label, def string) (string, bool) {
 		return def, true
 	}
 	return v, true
+}
+
+// ---- progress --------------------------------------------------------------
+
+type (
+	progressMsg  string
+	progressDone struct{}
+)
+
+type progressModel struct {
+	title    string
+	line     string
+	stop     func()
+	stopping bool
+	done     bool
+}
+
+func (m progressModel) Init() tea.Cmd { return nil }
+
+func (m progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case progressMsg:
+		m.line = string(msg)
+	case progressDone:
+		m.done = true
+		return m, tea.Quit
+	case tea.KeyMsg:
+		switch msg.String() {
+		case "q", "esc", "ctrl+c":
+			m.stopping = true
+			m.stop()
+		}
+	}
+	return m, nil
+}
+
+func (m progressModel) View() string {
+	if m.done {
+		return ""
+	}
+	hint := "esc stop and use what was found"
+	if m.stopping {
+		hint = "stopping…"
+	}
+	return styleTitle.Render(m.title) + "\n\n  " + m.line + "\n\n" + styleHint.Render(hint)
+}
+
+// runProgress runs work while showing the last line it said. Esc cancels
+// work's context; runProgress returns once work has.
+func runProgress(title string, work func(ctx context.Context, say func(string))) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	p := tea.NewProgram(progressModel{title: title, line: "starting…", stop: stop})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		work(ctx, func(line string) { p.Send(progressMsg(line)) })
+		p.Send(progressDone{})
+	}()
+	if _, err := p.Run(); err != nil {
+		stop()
+	}
+	<-finished
 }
 
 // confirm asks a yes/no question (default No).

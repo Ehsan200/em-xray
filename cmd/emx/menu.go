@@ -70,7 +70,8 @@ func runMenu(cmd *cobra.Command, section string) error {
 func (s *menuSession) mainMenu() {
 	for {
 		i, ok := runSelect("em-xray", []selectItem{
-			{"⚡ Find the best route", "compare VPNs, clean Cloudflare IPs and a fake SNI for an entry, then switch"},
+			{"☁ Cloudflare IPs", "find or enter addresses that work, and put them on your entries"},
+			{"⚡ Find the best route", "compare VPNs and a fake SNI for an entry, then switch"},
 			{"Inbounds", "server listeners you expose"},
 			{"Subscriptions", "node pools for masters"},
 			{"Entries", "outbounds & masters"},
@@ -83,10 +84,12 @@ func (s *menuSession) mainMenu() {
 			{"Restart", "cycle xray or the whole daemon"},
 			{"Quit", ""},
 		})
-		if !ok || i == 11 {
+		if !ok || i == 12 {
 			return
 		}
-		switch i - 1 {
+		switch i - 2 {
+		case -2:
+			s.cleanMenu()
 		case -1:
 			s.bestRoute(nil)
 		case 0:
@@ -1033,11 +1036,12 @@ func (s *menuSession) entryActions(e *emxv1.EntryInfo) {
 		{"Rename", ""}, {"Duplicate", ""}, {"Edit JSON", ""}, {"Remove", ""},
 		{"Toggle mux", muxDesc}, {"Dialer", dialerDesc(e)},
 		{"Show link", e.ShareLinkNote}, {"Show QR code", ""},
-		{"⚡ Find the best route", "compare VPNs, clean Cloudflare IPs and a fake SNI, then switch"},
+		{"⚡ Find the best route", "compare VPNs and a fake SNI, then switch"},
 		{"Leaves by", viaLabel(e.Via)}, {"Fake SNI", spoofLabel(e.Spoof)},
+		{"☁ Cloudflare IP", "scan for one that works, or enter your own"},
 		{"← Back", ""},
 	})
-	if !ok || i == 12 {
+	if !ok || i == 13 {
 		return
 	}
 	switch i {
@@ -1124,6 +1128,8 @@ func (s *menuSession) entryActions(e *emxv1.EntryInfo) {
 		} else {
 			notify("%s: fake SNI %s", e.Name, spoofLabel(reply.Entry.Spoof))
 		}
+	case 12:
+		s.cleanIPs(e)
 	}
 }
 

@@ -315,7 +315,31 @@ scanned. `--iface ppp0` does the same by interface. `--ips FILE` takes IPs, CIDR
 `masscan -oJ` output; `-o FILE` saves everything that answered in the masscan layout. masscan itself
 isn't needed: the scan uses ordinary connections, which work over VPN interfaces and without root.
 A high `--rate` can fill the connection-tracking table of a small server that is also carrying
-traffic. TUI: ⚡ Find the best route.
+traffic.
+
+To scan like masscan, every address and only who answers:
+
+```bash
+emx scan -p 2087 --ips ranges.txt --all --rate 7000 -o cf_clean.json
+# = masscan -p2087 -iL ranges.txt --rate 7000 -oJ cf_clean.json
+```
+
+**In the TUI:** `emx` → **☁ Cloudflare IPs** (or an entry's **☁ Cloudflare IP**). Tick one or more entries,
+then choose where the addresses come from:
+
+| | |
+|---|---|
+| Quick scan | one address per /24, until 10 carry traffic |
+| Thorough scan | 3 per /24, until 20 pass a 64 KB download, so throttled ones are left out |
+| Full scan | every address of your file or of Cloudflare, at the rate you set, saved as masscan JSON; your answers are offered again next time |
+| Enter addresses | IPs, CIDRs, `A-B` ranges or domains |
+| From a file | a `masscan -oJ` result or a list |
+| Saved addresses | the ones that worked before by the same way out |
+
+They are tested through the entries themselves. With several entries, each address shows which of them
+it works with, and choosing one sets it on those. Esc stops a scan or test and carries on with what was
+found. A master's address can only be entered, not tested: its pool's nodes dial it. **Scan a port** is
+the full scan without an entry.
 
 ### Fake SNI
 
