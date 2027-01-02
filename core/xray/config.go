@@ -165,7 +165,7 @@ func Generate(entries []XrayEntry, inbounds []Inbound, slots []Slot, opts GenOpt
 	rules = append([]any{map[string]any{
 		"type": "field", "inboundTag": []any{ApiTag}, "outboundTag": ApiTag,
 	}}, rules...)
-	if ib, rs := checkInbound(ents); ib != nil {
+	if ib, rs := checkInbound(ents, haveOut); ib != nil {
 		inboundsJSON = append(inboundsJSON, ib)
 		rules = append(rules, rs...)
 	}

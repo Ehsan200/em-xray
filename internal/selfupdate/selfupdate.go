@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,7 +17,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -34,8 +34,9 @@ const (
 	dialTimeout    = 15 * time.Second
 	tlsTimeout     = 20 * time.Second
 	headerTimeout  = 45 * time.Second
-	stallTimeout   = 60 * time.Second // no bytes for this long → give up
-	metaHTTPTimout = 20 * time.Second // whole-request cap for the small JSON call
+	stallTimeout   = 30 * time.Second // no bytes for this long → reconnect and resume
+	metaHTTPTimout = 20 * time.Second // cap for one attempt at the small JSON call
+	metaBudget     = 45 * time.Second // cap for all attempts at it together
 )
 
 // NewClient builds the HTTP client update traffic uses.
@@ -51,6 +52,14 @@ const (
 // `/` needs no hand-encoding. When given, they override any inline userinfo —
 // including on a proxy that came from the environment.
 func NewClient(proxy, user, pass string) (*http.Client, error) {
+	tr, err := newTransport(proxy, user, pass)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Transport: tr}, nil
+}
+
+func newTransport(proxy, user, pass string) (*http.Transport, error) {
 	tr := &http.Transport{
 		TLSHandshakeTimeout:   tlsTimeout,
 		ResponseHeaderTimeout: headerTimeout,
@@ -70,7 +79,7 @@ func NewClient(proxy, user, pass string) (*http.Client, error) {
 		pick = withCredentials(pick, user, pass)
 	}
 	tr.Proxy = pick
-	return &http.Client{Transport: tr}, nil
+	return tr, nil
 }
 
 // proxySchemes are the schemes net/http can actually dial a proxy over.
@@ -135,13 +144,31 @@ type Asset struct {
 	URL  string
 }
 
-// Latest fetches the latest published release for the repo. This is a small
-// JSON call, so it carries its own short cap regardless of the caller's ctx —
-// checking for an update must never be what makes a command hang.
+// Latest fetches the latest published release for the repo, retrying a dropped
+// connection. This is a small JSON call, so it carries its own short cap
+// regardless of the caller's ctx — checking for an update must never be what
+// makes a command hang.
 func Latest(ctx context.Context, c *http.Client) (*Release, error) {
+	return latest(ctx, c, latestURL)
+}
+
+const latestURL = "https://api.github.com/repos/" + Repo + "/releases/latest"
+
+func latest(ctx context.Context, c *http.Client, endpoint string) (*Release, error) {
+	ctx, cancel := context.WithTimeout(ctx, metaBudget)
+	defer cancel()
+	for tries := 1; ; tries++ {
+		rel, err := fetchRelease(ctx, c, endpoint)
+		var perm permanentError
+		if err == nil || errors.As(err, &perm) || tries == maxTries || pause(ctx, tries) != nil {
+			return rel, err
+		}
+	}
+}
+
+func fetchRelease(ctx context.Context, c *http.Client, endpoint string) (*Release, error) {
 	ctx, cancel := context.WithTimeout(ctx, metaHTTPTimout)
 	defer cancel()
-	endpoint := "https://api.github.com/repos/" + Repo + "/releases/latest"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -153,7 +180,7 @@ func Latest(ctx context.Context, c *http.Client) (*Release, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github releases: %s", resp.Status)
+		return nil, statusErr("github releases", resp)
 	}
 	var raw struct {
 		TagName string `json:"tag_name"`
@@ -261,44 +288,16 @@ func Apply(ctx context.Context, c *http.Client, url string, progress func(done, 
 // streaming — nothing is held in memory.
 //
 // The release tarball is tens of megabytes, and the boxes emx runs on are
-// exactly the ones with slow or shaped links. So the transfer is bounded by
-// PROGRESS, not by a stopwatch: a separate timer cancels the request only when
-// no bytes have arrived for stallAfter. A download creeping along at 50 KiB/s
-// finishes; a connection that dies mid-body fails within a minute instead of
-// hanging until the caller's deadline.
+// exactly the ones with slow, shaped or unstable links. So the transfer is
+// bounded by PROGRESS, not by a stopwatch: a download creeping along at
+// 50 KiB/s finishes, and one whose connection drops or goes silent for
+// stallAfter carries on from there on a new connection (see resumeReader).
 func download(ctx context.Context, c *http.Client, url string, progress func(done, total int64), stallAfter time.Duration, dst io.Writer) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	var stalled atomic.Bool
-	stall := time.AfterFunc(stallAfter, func() {
-		stalled.Store(true)
-		cancel()
-	})
-	defer stall.Stop()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	src := &resumeReader{ctx: ctx, client: client(c), url: url, stallAfter: stallAfter, report: progress, total: -1}
+	defer src.Close()
+	gz, err := gzip.NewReader(io.LimitReader(src, maxDownload))
 	if err != nil {
 		return err
-	}
-	resp, err := client(c).Do(req)
-	if err != nil {
-		return downloadErr(err, &stalled)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download: %s", resp.Status)
-	}
-
-	body := &progressReader{
-		r:      io.LimitReader(resp.Body, maxDownload),
-		total:  resp.ContentLength,
-		tick:   func() { stall.Reset(stallAfter) },
-		report: progress,
-	}
-	gz, err := gzip.NewReader(body)
-	if err != nil {
-		return downloadErr(err, &stalled)
 	}
 	defer gz.Close()
 	tr := tar.NewReader(gz)
@@ -308,46 +307,18 @@ func download(ctx context.Context, c *http.Client, url string, progress func(don
 			return fmt.Errorf("archive has no emx binary")
 		}
 		if err != nil {
-			return downloadErr(err, &stalled)
+			return err
 		}
 		if h.Typeflag == tar.TypeReg && filepath.Base(h.Name) == "emx" {
 			if _, err := io.Copy(dst, io.LimitReader(tr, maxDownload)); err != nil {
-				return downloadErr(err, &stalled)
+				return err
+			}
+			// The checksum sits at the very end; read up to it, so a damaged
+			// download is never installed.
+			if _, err := io.Copy(io.Discard, gz); err != nil {
+				return fmt.Errorf("check the archive: %w", err)
 			}
 			return nil
 		}
 	}
-}
-
-// downloadErr replaces the bare "context canceled" a stall cancellation
-// produces with something that says what actually went wrong.
-func downloadErr(err error, stalled *atomic.Bool) error {
-	if stalled.Load() {
-		return fmt.Errorf("download stalled: no data for %s (try `emx update --proxy 127.0.0.1:PORT` through one of your inbounds)", stallTimeout)
-	}
-	return err
-}
-
-// progressReader counts bytes on the way past, pokes the stall timer so a live
-// transfer is never cancelled, and reports progress at most once a second.
-type progressReader struct {
-	r       io.Reader
-	total   int64 // -1 when unknown
-	done    int64
-	tick    func()
-	report  func(done, total int64)
-	lastRep time.Time
-}
-
-func (p *progressReader) Read(b []byte) (int, error) {
-	n, err := p.r.Read(b)
-	if n > 0 {
-		p.done += int64(n)
-		p.tick()
-		if p.report != nil && time.Since(p.lastRep) >= time.Second {
-			p.lastRep = time.Now()
-			p.report(p.done, p.total)
-		}
-	}
-	return n, err
 }

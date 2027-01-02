@@ -218,8 +218,8 @@ func TestGenerateSharedSlot(t *testing.T) {
 	users := map[string]string{}
 	for _, r := range dig(t, m, "routing", "rules").([]any) {
 		rm := r.(map[string]any)
-		if u, ok := rm["user"].([]any); ok {
-			users[u[0].(string)] = rm["balancerTag"].(string)
+		if bal, ok := rm["balancerTag"].(string); ok {
+			users[rm["user"].([]any)[0].(string)] = bal
 		}
 	}
 	if users[DialerEmail("A")] != "slot0-bal-A" || users[DialerEmail("B")] != "slot0-bal-B" {

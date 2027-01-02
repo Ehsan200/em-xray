@@ -44,17 +44,19 @@ func TestPlanLive(t *testing.T) {
 
 	t.Run("entry edited", func(t *testing.T) {
 		p := planLive(old, genLive(t, []xray.XrayEntry{liveEntry("a", "a2.example"), ents[1]}, ins, nil))
-		want := []string{"out-a"}
-		if p.restart || p.routing || !reflect.DeepEqual(p.rmOut, want) || !reflect.DeepEqual(p.addOut, want) || len(p.rmIn)+len(p.addIn) != 0 {
-			t.Fatalf("plan = %+v, want only out-a replaced", p)
+		// The check inbound is emx's own; a's login on it follows the entry.
+		want, check := []string{"out-a"}, []string{xray.CheckTag}
+		if p.restart || p.routing || !reflect.DeepEqual(p.rmOut, want) || !reflect.DeepEqual(p.addOut, want) ||
+			!reflect.DeepEqual(p.rmIn, check) || !reflect.DeepEqual(p.addIn, check) {
+			t.Fatalf("plan = %+v, want only out-a (and its check login) replaced", p)
 		}
 	})
 
 	t.Run("entry and inbound added", func(t *testing.T) {
 		p := planLive(old, genLive(t, append(append([]xray.XrayEntry{}, ents...), liveEntry("c", "c.example")),
 			append(append([]xray.Inbound{}, ins...), liveInbound("ic", 12003, "xray:c", "u3")), nil))
-		if p.restart || !p.routing || len(p.rmOut)+len(p.rmIn) != 0 ||
-			!reflect.DeepEqual(p.addOut, []string{"out-c"}) || !reflect.DeepEqual(p.addIn, []string{"in-ic"}) {
+		if p.restart || !p.routing || len(p.rmOut) != 0 || !reflect.DeepEqual(p.rmIn, []string{xray.CheckTag}) ||
+			!reflect.DeepEqual(p.addOut, []string{"out-c"}) || !reflect.DeepEqual(p.addIn, []string{xray.CheckTag, "in-ic"}) {
 			t.Fatalf("plan = %+v, want c + ic added with routing", p)
 		}
 	})

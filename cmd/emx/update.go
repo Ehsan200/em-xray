@@ -46,7 +46,7 @@ func updateCmd() *cobra.Command {
 				return err
 			}
 			out := cmd.OutOrStdout()
-			hc, err := proxyHTTPClient(cmd, proxy, proxyUser, proxyPass)
+			hc, err := updateHTTPClient(cmd, proxy, proxyUser, proxyPass)
 			if err != nil {
 				return err
 			}
@@ -101,13 +101,57 @@ func updateCmd() *cobra.Command {
 	c.Flags().BoolVar(&checkOnly, "check", false, "only report whether an update is available")
 	c.Flags().BoolVar(&noRestart, "no-restart", false, "don't restart the daemon after updating")
 	c.Flags().StringVar(&proxy, "proxy", "",
-		"fetch the release through a proxy when GitHub is unreachable from this box: the `NAME` of one of "+
-			"your socks inbounds (port and credentials are looked up for you), a HOST:PORT, or a full "+
-			"http:// / socks5h:// URL ["+envProxy+"]")
+		"fetch the release only through this proxy: the `NAME` of one of your socks inbounds (port and "+
+			"credentials are looked up for you), a HOST:PORT, or a full http:// / socks5h:// URL. Without it, "+
+			"your own configs are used when GitHub is unreachable from this box ["+envProxy+"]")
 	c.Flags().StringVar(&proxyUser, "proxy-user", "", "`username` for a proxy that requires auth ["+envUser+"]")
 	c.Flags().StringVar(&proxyPass, "proxy-pass", "",
 		"`password` for --proxy-user; prefer "+envPass+" in the environment, since a flag is visible in `ps`")
 	return c
+}
+
+// updateHTTPClient builds the client for `emx update`. A proxy given by flag or
+// environment is used as told; without one it goes direct and falls back to
+// this box's own configs, so an update needs no setup where GitHub is blocked.
+func updateHTTPClient(cmd *cobra.Command, proxy, proxyUser, proxyPass string) (*http.Client, error) {
+	for _, given := range []string{proxy, proxyUser, proxyPass, os.Getenv(envProxy), os.Getenv(envUser), os.Getenv(envPass),
+		os.Getenv("HTTPS_PROXY"), os.Getenv("https_proxy"), os.Getenv("HTTP_PROXY"), os.Getenv("http_proxy")} {
+		if given != "" {
+			return proxyHTTPClient(cmd, proxy, proxyUser, proxyPass)
+		}
+	}
+	return selfupdate.NewAutoClient(
+		func(context.Context) []selfupdate.Route { return ownRoutes(cmd) },
+		// A download's progress line may be open; start below it.
+		func(msg string) { fmt.Fprintf(cmd.OutOrStdout(), "\n%s\n", msg) },
+	)
+}
+
+// ownRoutes lists the ways out the running xray offers.
+func ownRoutes(cmd *cobra.Command) []selfupdate.Route {
+	var routes []selfupdate.Route
+	err := withClient(cmd, func(ctx context.Context, cl emxv1.DaemonClient) error {
+		cfg, err := cl.XrayConfig(ctx, &emxv1.Empty{})
+		if err != nil {
+			return err
+		}
+		proxies, err := xray.ExitProxies([]byte(cfg.Json))
+		if err != nil {
+			return err
+		}
+		for _, p := range proxies {
+			r, err := selfupdate.ProxyRoute(fmt.Sprintf("your config %q", p.Name), p.Addr, p.User, p.Pass)
+			if err != nil {
+				return err
+			}
+			routes = append(routes, r)
+		}
+		return nil
+	})
+	if err != nil {
+		fmt.Fprintf(cmd.OutOrStdout(), "can't list your configs: %v\n", err)
+	}
+	return routes
 }
 
 // proxyHTTPClient builds the HTTP client for a fetch this box may not be able

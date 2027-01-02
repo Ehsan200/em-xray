@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -183,20 +182,11 @@ func stealWarpSession(t *testing.T, ob string) {
 	}
 }
 
-func TestCheckInboundOnlyWithWireGuard(t *testing.T) {
-	gen := func(es ...xray.XrayEntry) string {
-		b, err := xray.Generate(es, nil, nil, xray.GenOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
+func TestCheckExitsOnlyWireGuard(t *testing.T) {
 	wg := xray.XrayEntry{Name: "w", Enabled: true, Outbound: `{"protocol":"wireguard","settings":{}}`}
-	if strings.Contains(gen(xray.XrayEntry{Name: "s", Enabled: true, Outbound: socksMember(1)}), xray.CheckTag) {
-		t.Error("check inbound without a WireGuard entry")
-	}
-	if !strings.Contains(gen(wg), xray.CheckTag) {
-		t.Error("no check inbound for a WireGuard entry")
+	s := xray.XrayEntry{Name: "s", Enabled: true, Outbound: socksMember(1)}
+	if got := xray.CheckExits([]xray.XrayEntry{s, wg}); len(got) != 1 || got[0].Name != "w" {
+		t.Errorf("exits = %+v, want only w", got)
 	}
 	wg.Dialer = "xray:s"
 	if len(xray.CheckExits([]xray.XrayEntry{wg})) != 0 {

@@ -30,10 +30,10 @@ func TestGenerateEntriesAndInbounds(t *testing.T) {
 	}
 	m := genMap(t, entries, inbounds)
 
-	// in-sock plus the always-on api dokodemo inbound.
+	// in-sock plus emx's own: the api dokodemo and the check inbound.
 	ins := m["inbounds"].([]any)
-	if len(ins) != 2 {
-		t.Fatalf("inbounds = %d, want 2 (in-sock + api)", len(ins))
+	if len(ins) != 3 {
+		t.Fatalf("inbounds = %d, want 3 (in-sock + api + check)", len(ins))
 	}
 	if tag := dig(t, ins, 0, "tag"); tag != "in-sock" {
 		t.Errorf("inbound tag = %v", tag)
@@ -54,10 +54,14 @@ func TestGenerateEntriesAndInbounds(t *testing.T) {
 			dig(t, outs, 0, "tag"), dig(t, outs, 1, "tag"))
 	}
 
-	// api rule is prepended first; the user rule follows.
+	// api rule is prepended first; the user rule follows, then one check rule
+	// per enabled entry.
 	rules := dig(t, m, "routing", "rules").([]any)
-	if len(rules) != 2 {
-		t.Fatalf("rules = %d, want 2 (api + in-sock)", len(rules))
+	if len(rules) != 4 {
+		t.Fatalf("rules = %d, want 4 (api + in-sock + check alpha, beta)", len(rules))
+	}
+	if dig(t, ins, 2, "listen") != "127.0.0.1" || dig(t, ins, 2, "settings", "auth") != "password" {
+		t.Errorf("the check inbound must be loopback-only with a login, got %v", ins[2])
 	}
 	if dig(t, rules, 0, "outboundTag") != ApiTag {
 		t.Errorf("api rule must be first, got %v", rules)

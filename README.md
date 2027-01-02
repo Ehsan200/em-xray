@@ -191,7 +191,7 @@ or domain means re-importing the client link; changing the email changes the sta
 ```bash
 sudo emx update              # download, replace the binary, restart everything, verify
 sudo emx update --check      # report only
-sudo emx update --proxy tg   # fetch through your own socks inbound named "tg"
+sudo emx update --proxy tg   # fetch only through your socks inbound named "tg"
 ```
 
 **Your configuration survives an upgrade.** Older builds could keep the database under an inherited
@@ -216,11 +216,15 @@ all of it.
 
 The daemon also checks for releases every 6h and flags it in `emx status`.
 
-Updates are the one thing emx does **not** route through its own tunnel. The download is bounded by
-progress, not a stopwatch: it gives up after 60s of silence. If GitHub is unreachable from the box,
-`--proxy` takes an inbound name (port + credentials looked up for you; must be enabled, socks, and
-aimed at a master or entry), a `HOST:PORT`, or a full `socks5h://` / `http://` URL. Prefer the
-environment over flags — a flag is visible in `ps`:
+`emx update` goes to GitHub directly. When that fails it uses your own configs by itself: every enabled
+entry and master in the running xray is tested, and the download goes through the ones that reach
+GitHub, moving to the next whenever one drops. The download is bounded by progress, not a stopwatch: a
+connection that breaks or goes silent for 30s is replaced and the transfer resumes where it stopped; it
+gives up only after 6 attempts in a row bring nothing new.
+
+To use one specific proxy and nothing else, pass `--proxy`: an inbound name (port + credentials looked
+up for you; must be enabled, socks, and aimed at a master or entry), a `HOST:PORT`, or a full
+`socks5h://` / `http://` URL. Prefer the environment over flags — a flag is visible in `ps`:
 
 ```bash
 EMX_PROXY=tg EMX_PROXY_USER=alice EMX_PROXY_PASS=s3cret sudo -E emx update

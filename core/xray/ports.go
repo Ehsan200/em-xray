@@ -35,8 +35,8 @@ const (
 // MetricsPort is a var for the same reason as ApiPort.
 var MetricsPort = DefaultMetricsPort
 
-// CheckPort is the loopback socks inbound through which the daemon sends test
-// traffic out of the running xray's own WireGuard exits (see checkInbound).
+// CheckPort is the loopback socks inbound through which emx sends traffic of its
+// own out of the running xray's entries (see checkInbound).
 // A var for the same reason as ApiPort.
 var CheckPort = DefaultCheckPort
 
