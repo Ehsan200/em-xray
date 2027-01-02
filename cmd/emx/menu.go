@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -236,6 +237,7 @@ func (s *menuSession) inboundActions(in *emxv1.InboundInfo) {
 		}
 		switch i {
 		case 0:
+			in = s.fillHost(in)
 			link := pickInboundLink(in)
 			if link != "" {
 				fmt.Println("\n" + link + "\n")
@@ -243,6 +245,7 @@ func (s *menuSession) inboundActions(in *emxv1.InboundInfo) {
 				notify("(this protocol has no share link)")
 			}
 		case 1:
+			in = s.fillHost(in)
 			link := pickInboundLink(in)
 			if link != "" {
 				fmt.Printf("\n%s\n\n%s\n%s\n", in.Name, renderQR(link), link)
@@ -250,6 +253,7 @@ func (s *menuSession) inboundActions(in *emxv1.InboundInfo) {
 				notify("(this protocol has no share link)")
 			}
 		case 2:
+			in = s.fillHost(in)
 			s.usersMenu(in)
 		case 3:
 			s.inboundRetarget(in)
@@ -345,6 +349,46 @@ func pickInboundLink(in *emxv1.InboundInfo) string {
 		return in.TgLink
 	}
 	return in.ShareLink
+}
+
+// fillHost asks for this server's address when the inbound's link still holds
+// the placeholder, and stores it on the inbound. It returns the inbound to
+// show: unchanged when the address is known, or the user skipped.
+func (s *menuSession) fillHost(in *emxv1.InboundInfo) *emxv1.InboundInfo {
+	if !needsHost(in) {
+		return in
+	}
+	host, ok := runInput("This server's public IP could not be detected. IP or domain for the link (blank = skip)", "")
+	if !ok || host == "" {
+		return in
+	}
+	ctx, cancel := call()
+	defer cancel()
+	cur, err := s.c.InboundGetConfig(ctx, &emxv1.IdRequest{Id: in.Id})
+	var cfg xray.Inbound
+	if err == nil {
+		err = json.Unmarshal([]byte(cur.Json), &cfg)
+	}
+	var b []byte
+	if err == nil {
+		cfg.PublicHost = host
+		b, err = json.Marshal(cfg)
+	}
+	var reply *emxv1.InboundReply
+	if err == nil {
+		reply, err = s.c.InboundSetConfig(ctx, &emxv1.SetConfigRequest{Id: in.Id, Json: string(b)})
+	}
+	if err != nil {
+		notify("error: %v", err)
+		return in
+	}
+	return reply.Inbound
+}
+
+// needsHost reports whether the inbound's link lacks this server's address. A
+// loopback listener has no use for one.
+func needsHost(in *emxv1.InboundInfo) bool {
+	return strings.Contains(in.ShareLink, xray.HostPlaceholder) && in.Listen != "127.0.0.1" && in.Listen != "::1"
 }
 
 // usersMenu manages the extra clients of an inbound.
@@ -445,11 +489,12 @@ func (s *menuSession) userActions(in *emxv1.InboundInfo, u *emxv1.UserInfo) {
 	}
 }
 
-func (s *menuSession) inboundAdd() { s.inboundAddTo("") }
+func (s *menuSession) inboundAdd() { s.inboundAddTo("", "") }
 
 // inboundAddTo runs the add-inbound flow; a non-empty target skips the
-// egress picker (used right after creating the outbound it should feed).
-func (s *menuSession) inboundAddTo(target string) {
+// egress picker (used right after creating the outbound it should feed), and
+// knownHost is this server's address when the user already gave it.
+func (s *menuSession) inboundAddTo(target, knownHost string) {
 	name, ok := runInput("Name", "")
 	if !ok || name == "" {
 		return
@@ -480,9 +525,9 @@ func (s *menuSession) inboundAddTo(target string) {
 	}
 	hostPrompt := "Public host/IP for the link (blank = auto-detect)"
 	if template == "vless-caddy-xhttp" {
-		hostPrompt = "Domain (for example x.example.com)"
+		hostPrompt, knownHost = "Domain (for example x.example.com)", ""
 	}
-	host, _ := runInput(hostPrompt, "")
+	host, _ := runInput(hostPrompt, knownHost)
 	path, email, mode := "", "", ""
 	if template == "vless-caddy-xhttp" {
 		if host == "" {
@@ -493,11 +538,24 @@ func (s *menuSession) inboundAddTo(target string) {
 		email, _ = runInput("Primary client email (blank = generated)", "")
 		mode, _ = runInput("XHTTP mode", "packet-up")
 	}
+	var port int32
+	var front *emxv1.Front
+	if template != "vless-caddy-xhttp" {
+		if port, ok = askPort(); !ok {
+			return
+		}
+	}
+	if template == xray.TunnelProxy {
+		if front, ok = askOwnProxy(nil); !ok {
+			return
+		}
+		path, _ = runInput("Path that Caddy passes on (blank = random)", "")
+	}
 
 	ctx, cancel = call()
 	reply, err := s.c.InboundAdd(ctx, &emxv1.InboundAddRequest{
 		Name: name, Template: template, Target: target, PublicHost: host,
-		Path: path, Email: email, XhttpMode: mode,
+		Path: path, Email: email, XhttpMode: mode, Port: port, Front: front,
 	})
 	cancel()
 	if err != nil {
@@ -506,9 +564,10 @@ func (s *menuSession) inboundAddTo(target string) {
 	}
 	in := reply.Inbound
 	notify("added %s: %s on :%d → %s", in.Name, in.Protocol, in.Port, in.Target)
-	if in.ShareLink != "" {
+	if in = s.fillHost(in); in.ShareLink != "" {
 		fmt.Println("\nclient link:\n  " + in.ShareLink + "\n")
 	}
+	showCaddyBlock(in)
 	if isCaddyInboundInfo(in) {
 		if err := maybeApplyCaddy(s.cmd); err != nil {
 			notify("Caddy apply failed: %v", err)

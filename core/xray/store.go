@@ -622,6 +622,12 @@ func (s *Store) DuplicateInbound(id uint, newName string) (*Inbound, error) {
 		dup.Path = path
 		dup.ClientEmail = sanitizeKey(dup.Name) + "@xhttp.local"
 	}
+	if src.HasFront() && src.Network == "xhttp" {
+		// The front tells its inbounds apart by path.
+		if dup.Path, err = NewXHTTPPath(); err != nil {
+			return nil, err
+		}
+	}
 	dup.CreatedAt, dup.UpdatedAt = time.Time{}, time.Time{}
 	dup.Enabled = true // a copy is a new server: it starts on, even off a disabled source
 	if err := Materialize(&dup); err != nil {

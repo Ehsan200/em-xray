@@ -440,7 +440,8 @@ emx vpn start | stop | restart <name>       restart --services: its daemons too
 
 emx warp add [name] [--inbound NAME [-t TEMPLATE]] [--license KEY] [--dialer REFS] [--proxy P]
 
-emx in add [name] [-t TEMPLATE] [--to TARGET] [--host H] [--port N]
+emx in add [name] [-t TEMPLATE] [--to TARGET] [--host H] [--port N] [--front DOMAIN [--front-addr IP[:PORT]]] [--path P]
+emx in front <id> <domain>|off [--addr IP[:PORT]] [--path P]   links go through your own HTTPS proxy
                   [--domain D] [--path P] [--email E] [--xhttp-mode MODE]
 emx in ls [--links] | rm <id> | qr <id> | duplicate <id> [name] | edit <id>
 emx in disable <id> | enable <id>           stop serving without removing (port, keys, users kept)
@@ -492,7 +493,18 @@ How the external server reaches the internal one:
 - **REALITY**: no domain. The internal server must be able to open a real HTTPS site at any time; the
   setup checks this and asks for another one, for example a domestic site, when it can't.
 - **TLS, self-signed**: no domain, and works when the internal server can open nothing at all.
-- **Caddy + domain**: optional, for HTTPS on 443 behind Caddy or Cloudflare.
+- **Caddy + domain**: optional, for HTTPS on 443 behind a Caddy that emx sets up on the internal server.
+- **My own Caddy**: a Caddy or nginx you already run, with a real certificate. You give the domain on
+  the certificate, and the IP to dial when that differs. emx listens on `127.0.0.1` (or on a public
+  port with TLS, when that Caddy is on another machine), puts the proxy's address in the link and
+  prints the `reverse_proxy` line for your Caddyfile. It never edits that Caddy.
+
+Users connect to the internal server by any protocol and port, with as many inbounds as you like; only
+the tunnel itself goes through the proxy.
+
+For a tunnel or any other inbound you already have: `emx in front <id> <domain> [--addr IP[:PORT]]
+[--path /api]`, or `off`. The link then carries the proxy's address, port, name and path, never the
+inbound's own.
 
 On the internal server, *Test* shows whether the external one is connected and the IP sites see. Any
 inbound uses the tunnel with target `reverse:NAME`. While it is down those inbounds are blocked; they

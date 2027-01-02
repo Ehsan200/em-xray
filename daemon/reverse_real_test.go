@@ -102,7 +102,7 @@ func TestReverseTunnelOnRealXray(t *testing.T) {
 				}
 				tunID, link = r.Inbound.Id, r.Inbound.ShareLink
 			} else {
-				code, l, err := xray.NewTunnelFromExternal("tun", xray.TunnelTLS, "127.0.0.1", port)
+				code, l, err := xray.NewTunnelFromExternal(xray.TunnelSpec{Name: "tun", Template: xray.TunnelTLS, Host: "127.0.0.1", Port: port})
 				if err != nil {
 					t.Fatal(err)
 				}

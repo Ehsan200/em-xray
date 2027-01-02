@@ -160,6 +160,6 @@ func (s *menuSession) warpAdd() {
 	}
 	notify("added WARP entry %q (%s account)", e.Name, acctType)
 	if confirm("Create an inbound that exits through it now?") {
-		s.inboundAddTo("xray:" + e.Name)
+		s.inboundAddTo("xray:"+e.Name, "")
 	}
 }

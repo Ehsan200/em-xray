@@ -391,8 +391,11 @@ func parseID(s string) (uint32, error) {
 	return uint32(v), nil
 }
 
+// clientTimeout bounds one withClient call. Never wait for the user inside it.
+var clientTimeout = 10 * time.Second
+
 func withClient(cmd *cobra.Command, fn func(context.Context, emxv1.DaemonClient) error) error {
-	return withClientTimeout(cmd, 10*time.Second, fn)
+	return withClientTimeout(cmd, clientTimeout, fn)
 }
 
 func withClientTimeout(cmd *cobra.Command, d time.Duration, fn func(context.Context, emxv1.DaemonClient) error) error {

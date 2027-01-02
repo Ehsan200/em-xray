@@ -617,8 +617,9 @@ func (s *Server) InboundAdd(ctx context.Context, req *emxv1.InboundAddRequest) (
 		return nil, err
 	}
 	in.PublicHost = req.PublicHost
-	if req.Path != "" {
-		in.Path = req.Path
+	setFront(in, req.Front)
+	if err := xray.SetFrontPath(in, req.Path); err != nil {
+		return nil, err
 	}
 	if req.Email != "" {
 		in.ClientEmail = req.Email
@@ -639,6 +640,8 @@ func (s *Server) InboundAdd(ctx context.Context, req *emxv1.InboundAddRequest) (
 		if err := s.checkNewTunnel(*in); err != nil {
 			return nil, err
 		}
+	} else if err := s.portFree(*in); err != nil {
+		return nil, err
 	}
 	if err := s.store.CreateInbound(in); err != nil {
 		return nil, err
@@ -743,6 +746,9 @@ func (s *Server) InboundSetConfig(ctx context.Context, req *emxv1.SetConfigReque
 	if err := xray.Materialize(&edited); err != nil {
 		return nil, err
 	}
+	if err := xray.CheckFront(&edited); err != nil {
+		return nil, err
+	}
 	if edited.Port == 0 && !xray.IsUnixInbound(edited) {
 		// Reuse the current port if it had one, else let the store assign.
 		edited.Port = cur.Port
@@ -781,7 +787,7 @@ func (s *Server) inboundInfo(in xray.Inbound) *emxv1.InboundInfo {
 	if host == "" {
 		host = s.publicIP()
 	}
-	return &emxv1.InboundInfo{
+	info := &emxv1.InboundInfo{
 		Id: uint32(in.ID), Name: in.Name, Protocol: in.Protocol, Port: int32(in.Port),
 		Security: in.Security, Target: in.Target, Enabled: in.Enabled, Uuid: in.UUID,
 		PublicHost: host, ShareLink: xray.ShareLink(in, host),
@@ -789,4 +795,39 @@ func (s *Server) inboundInfo(in xray.Inbound) *emxv1.InboundInfo {
 		Network: in.Network, Path: in.Path, Listen: in.Listen,
 		Email: in.ClientEmail, XhttpMode: in.XHTTPMode,
 	}
+	if in.HasFront() {
+		info.Front = &emxv1.Front{Host: in.FrontHost, Addr: in.FrontAddr, Port: int32(in.FrontPort)}
+		if host == "" {
+			host = xray.HostPlaceholder
+		}
+		info.CaddyBlock = xray.FrontCaddyBlock(in, host)
+	}
+	return info
+}
+
+func setFront(in *xray.Inbound, f *emxv1.Front) {
+	in.FrontHost, in.FrontAddr, in.FrontPort = f.GetHost(), f.GetAddr(), int(f.GetPort())
+}
+
+// InboundSetFront sets or clears the HTTPS proxy clients reach an inbound
+// through. Only the links change, and the path when one is given.
+func (s *Server) InboundSetFront(_ context.Context, req *emxv1.InboundFrontRequest) (*emxv1.InboundReply, error) {
+	in, err := s.store.GetInbound(uint(req.Id))
+	if err != nil {
+		return nil, err
+	}
+	setFront(in, req.Front)
+	if req.Path != "" {
+		in.Path = req.Path
+	}
+	if err := xray.CheckFront(in); err != nil {
+		return nil, err
+	}
+	if err := s.store.UpdateInbound(in); err != nil {
+		return nil, err
+	}
+	if err := s.sup.Reconcile(); err != nil {
+		return nil, fmt.Errorf("stored, but reconcile failed: %w", err)
+	}
+	return &emxv1.InboundReply{Inbound: s.inboundInfo(*in)}, nil
 }

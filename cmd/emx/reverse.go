@@ -161,6 +161,8 @@ type tunnelFront struct {
 	template string
 	host     string
 	port     int
+	path     string       // "" = emx chooses
+	own      *emxv1.Front // the user's own proxy, when the tunnel goes through one
 }
 
 // askFront asks how the internal server is reached.
@@ -169,14 +171,18 @@ func askFront(step string, onInternal bool) (tunnelFront, bool) {
 	items := []selectItem{
 		{"REALITY", "looks like a real site; the INTERNAL server must be able to open one (a domestic site is fine)"},
 		{"TLS, self-signed", "works even when the INTERNAL server can open no site at all"},
-		{"Caddy + domain", "optional: HTTPS on 443 behind Caddy, works through Cloudflare"},
+		{"Caddy + domain", "HTTPS on 443 behind a Caddy that emx sets up on the INTERNAL server"},
+		{"My own Caddy", "a Caddy or nginx you already run, with a real certificate; emx doesn't touch it"},
 	}
-	templates := []string{xray.TunnelReality, xray.TunnelTLS, xray.TunnelCaddy}
+	templates := []string{xray.TunnelReality, xray.TunnelTLS, xray.TunnelCaddy, xray.TunnelProxy}
 	i, ok := runSelect(step+" · How should the EXTERNAL server reach the INTERNAL one? (all use XHTTP)", append(items, selectItem{"← Back", ""}))
 	if !ok || i == len(templates) {
 		return f, false
 	}
 	f.template = templates[i]
+	if f.template == xray.TunnelProxy {
+		return askOwnFront()
+	}
 	whose := "The INTERNAL server's"
 	if onInternal {
 		whose = "This server's"
@@ -216,6 +222,44 @@ func askFront(step string, onInternal bool) (tunnelFront, bool) {
 	}
 }
 
+// askOwnFront asks how the EXTERNAL server reaches the user's proxy and how that
+// proxy reaches the INTERNAL server.
+func askOwnFront() (tunnelFront, bool) {
+	f := tunnelFront{template: xray.TunnelProxy}
+	var ok bool
+	if f.own, ok = askOwnProxy(nil); !ok {
+		return f, false
+	}
+	i, ok := runSelect("Where does the last Caddy before emx run?", []selectItem{
+		{"On the INTERNAL server", "emx listens on 127.0.0.1 only, plain HTTP"},
+		{"On another machine or in a container", "emx listens on a public port with TLS"},
+		{"← Back", ""},
+	})
+	if !ok || i == 2 {
+		return f, false
+	}
+	label := "Port on 127.0.0.1 that Caddy passes requests to (blank = automatic)"
+	if i == 1 {
+		f.template, label = xray.TunnelTLS, "Port on the INTERNAL server that Caddy passes requests to"
+	}
+	for {
+		p, ok := runInput(label, "")
+		if !ok {
+			return f, false
+		}
+		if p == "" && f.template == xray.TunnelProxy {
+			break
+		}
+		if n, err := strconv.Atoi(p); err == nil && n > 0 && n < 65536 {
+			f.port = n
+			break
+		}
+		notify("bad port %q", p)
+	}
+	f.path, ok = runInput("Path that Caddy passes on, for example /api (blank = random)", "")
+	return f, ok
+}
+
 // pasteBox prints the one line to carry to the other server.
 func pasteBox(other, text string, secret bool) {
 	fmt.Println("\n" + lipgloss.NewStyle().Bold(true).Render("NOW GO TO THE "+other+" SERVER") +
@@ -242,6 +286,7 @@ func (s *menuSession) internalStart() {
 	ctx, cancel := call()
 	reply, err := s.c.InboundAdd(ctx, &emxv1.InboundAddRequest{
 		Name: name, Template: f.template, Target: xray.TargetTunnel, PublicHost: f.host, Port: int32(f.port),
+		Path: f.path, Front: f.own,
 	})
 	cancel()
 	if err != nil {
@@ -254,6 +299,7 @@ func (s *menuSession) internalStart() {
 	}
 	notify("✓ tunnel %s is ready on this server (INTERNAL)", in.Name)
 	s.applyCaddyFor(in)
+	showCaddyBlock(in)
 	s.offerUsers(in, "Step 3/3")
 	pasteBox(sideExternal, in.ShareLink, false)
 	fmt.Printf("  Then come back here to check it: Reverse tunnels → %s → Test\n\n", in.Name)
@@ -281,6 +327,7 @@ func (s *menuSession) internalFinish() {
 	}
 	notify("✓ tunnel %s is ready on this server (INTERNAL); the EXTERNAL server connects by itself", in.Name)
 	s.applyCaddyFor(in)
+	showCaddyBlock(in)
 	s.offerUsers(in, "Step 2/2")
 	s.tunnelTest(in, 20*time.Second)
 }
@@ -377,7 +424,10 @@ func (s *menuSession) externalStart() {
 	if !ok {
 		return
 	}
-	code, link, err := xray.NewTunnelFromExternal(name, f.template, f.host, f.port)
+	code, link, err := xray.NewTunnelFromExternal(xray.TunnelSpec{
+		Name: name, Template: f.template, Host: f.host, Port: f.port, Path: f.path,
+		FrontHost: f.own.GetHost(), FrontAddr: f.own.GetAddr(), FrontPort: int(f.own.GetPort()),
+	})
 	if err != nil {
 		notify("error: %v", err)
 		return
@@ -451,25 +501,39 @@ func (s *menuSession) pickExit(step string) (string, bool) {
 	return t, t != ""
 }
 
-// offerUsers creates the inbound users connect to on the internal server.
+// offerUsers creates the inbounds users connect to on the internal server: any
+// protocol, any port, as many as they want.
 func (s *menuSession) offerUsers(in *emxv1.InboundInfo, step string) {
+	for s.offerUser(in, step) {
+		step = "Another way in?"
+	}
+}
+
+// offerUser adds one of them; false when the user is done.
+func (s *menuSession) offerUser(in *emxv1.InboundInfo, step string) bool {
 	title := "How will users connect to this server?"
 	if step != "" {
 		title = step + " · " + title
 	}
 	target := xray.KindReverse + ":" + in.Name
+	// Users reach the same server. A Caddy domain is left out: it may lead to
+	// Cloudflare, which doesn't pass other ports on.
+	host := in.PublicHost
+	if isCaddyInboundInfo(in) {
+		host = ""
+	}
 	i, ok := runSelect(title, []selectItem{
 		{"VLESS / VMess / Trojan / …", "pick a template; you get a link for phones and computers"},
 		{"SOCKS5 + HTTP proxy, public", "one port for both, with a generated user and password"},
 		{"SOCKS5 + HTTP proxy, this server only", "127.0.0.1, for programs on this server"},
-		{"Skip for now", "later: point any inbound's target at " + target},
+		{"Done", "add more any time; or point any inbound's target at " + target},
 	})
 	if !ok || i == 3 {
-		return
+		return false
 	}
 	if i == 0 {
-		s.inboundAddTo(target)
-		return
+		s.inboundAddTo(target, host)
+		return true
 	}
 	template := "socks-public"
 	if i == 2 {
@@ -477,18 +541,37 @@ func (s *menuSession) offerUsers(in *emxv1.InboundInfo, step string) {
 	}
 	name, ok := runInput("Name for the users' inbound", in.Name+"-proxy")
 	if !ok {
-		return
+		return true
+	}
+	port, ok := askPort()
+	if !ok {
+		return true
 	}
 	ctx, cancel := call()
-	reply, err := s.c.InboundAdd(ctx, &emxv1.InboundAddRequest{Name: name, Template: template, Target: target})
+	reply, err := s.c.InboundAdd(ctx, &emxv1.InboundAddRequest{Name: name, Template: template, Target: target, PublicHost: host, Port: port})
 	cancel()
 	if err != nil {
 		notify("error: %v", err)
-		return
+		return true
 	}
 	notify("added %s: SOCKS5 and HTTP on :%d → %s", reply.Inbound.Name, reply.Inbound.Port, reply.Inbound.Target)
 	if template == "socks-public" && reply.Inbound.ShareLink != "" {
-		fmt.Println("\nclient link:\n  " + reply.Inbound.ShareLink + "\n")
+		fmt.Println("\nclient link:\n  " + s.fillHost(reply.Inbound).ShareLink + "\n")
+	}
+	return true
+}
+
+// askPort asks which port an inbound listens on, 0 = automatic.
+func askPort() (int32, bool) {
+	for {
+		p, ok := runInput("Port users connect to (blank = automatic)", "")
+		if !ok || p == "" {
+			return 0, ok
+		}
+		if n, err := strconv.Atoi(p); err == nil && n > 0 && n < 65536 {
+			return int32(n), true
+		}
+		notify("bad port %q", p)
 	}
 }
 
@@ -512,22 +595,26 @@ func (s *menuSession) tunnelActions(in *emxv1.InboundInfo) {
 		i, ok := runSelect("Tunnel "+in.Name+" · "+inboundEndpoint(in)+" · users: "+s.tunnelUsers(in), []selectItem{
 			{"Test", "is the external server connected, and which IP do sites see"},
 			{"Show link for the EXTERNAL server", "to set it up, or set it up again"},
-			{"+ Add a way in for users", "an inbound that leaves through this tunnel"},
+			{"+ Add a way in for users", "any protocol, any port; leaves through this tunnel"},
+			{"My own Caddy in front", frontLabel(in)},
 			toggle,
 			{"Remove", ""},
 			{"← Back", ""},
 		})
-		if !ok || i == 5 {
+		if !ok || i == 6 {
 			return
 		}
 		switch i {
 		case 0:
 			s.tunnelTest(in, 0)
 		case 1:
+			showCaddyBlock(in)
 			pasteBox(sideExternal, in.ShareLink, false)
 		case 2:
 			s.offerUsers(in, "")
 		case 3:
+			in = s.changeFront(in)
+		case 4:
 			ctx, cancel := call()
 			reply, err := s.c.InboundSetEnabled(ctx, &emxv1.SetEnabledRequest{Id: in.Id, Enabled: !in.Enabled})
 			cancel()
@@ -538,7 +625,7 @@ func (s *menuSession) tunnelActions(in *emxv1.InboundInfo) {
 			in = reply.Inbound
 			notify("%s %s", map[bool]string{true: "enabled", false: "disabled"}[in.Enabled], in.Name)
 			s.applyCaddyFor(in)
-		case 4:
+		case 5:
 			if !confirm("Remove tunnel " + in.Name + "? The external server can't connect any more") {
 				continue
 			}
@@ -554,6 +641,37 @@ func (s *menuSession) tunnelActions(in *emxv1.InboundInfo) {
 			return
 		}
 	}
+}
+
+func frontLabel(in *emxv1.InboundInfo) string {
+	if in.Front == nil {
+		return "none · set it if EXTERNAL reaches this server through a Caddy of yours"
+	}
+	return "now " + dialedAddress(in) + " · certificate for " + in.Front.Host
+}
+
+// changeFront sets the user's own proxy on an existing tunnel. The link changes
+// with it, so the external server needs the new one.
+func (s *menuSession) changeFront(in *emxv1.InboundInfo) *emxv1.InboundInfo {
+	f, ok := askOwnProxy(in.Front)
+	if !ok {
+		return in
+	}
+	path, ok := runInput("Path that Caddy passes on", in.Path)
+	if !ok {
+		return in
+	}
+	ctx, cancel := call()
+	reply, err := s.c.InboundSetFront(ctx, &emxv1.InboundFrontRequest{Id: in.Id, Front: f, Path: path})
+	cancel()
+	if err != nil {
+		notify("error: %v", err)
+		return in
+	}
+	notify("✓ saved. Remove the tunnel on the EXTERNAL server and set it up again with this link")
+	showCaddyBlock(reply.Inbound)
+	pasteBox(sideExternal, reply.Inbound.ShareLink, false)
+	return reply.Inbound
 }
 
 // tunnelUsers names the inbounds leaving through a tunnel.
@@ -605,6 +723,7 @@ func (s *menuSession) tunnelTest(in *emxv1.InboundInfo, wait time.Duration) {
 		notify("✗ tunnel %s carries no traffic: %s", in.Name, reply.Error)
 		fmt.Printf("  Check that the EXTERNAL server is set up and running, that it can reach %s,\n"+
 			"  and that the port is open in this server's firewall.\n\n", dialedAddress(in))
+		showCaddyBlock(in)
 	default:
 		msg := fmt.Sprintf("✓ tunnel %s works · %d ms", in.Name, reply.LatencyMs)
 		if reply.ExitIp != "" {

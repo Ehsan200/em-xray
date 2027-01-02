@@ -48,6 +48,7 @@ service Daemon {
   rpc InboundSetConfig(SetConfigRequest) returns (InboundReply);
   rpc InboundSetEnabled(SetEnabledRequest) returns (InboundReply); // off = not served, config kept
   rpc InboundSetTarget(InboundTargetRequest) returns (InboundReply); // change where its traffic egresses
+  rpc InboundSetFront(InboundFrontRequest) returns (InboundReply); // set or clear the HTTPS proxy clients reach it through
   rpc TunnelTest(TunnelTestRequest) returns (TunnelTestReply);       // is the external server connected, and its exit IP
   rpc Interfaces(Empty) returns (InterfacesReply);                   // this server's network interfaces (iface: targets)
 
@@ -472,6 +473,18 @@ message InboundAddRequest {
   string email = 7;       // primary client's stats identity
   string xhttp_mode = 8;  // auto|packet-up|stream-up|stream-one
   string tunnel_code = 9; // a tunnel set up on the external server; replaces every other field
+  Front front = 10;       // the user's own HTTPS proxy in front of it
+}
+// Front is an HTTPS proxy of the user's own that clients connect to.
+message Front {
+  string host = 1; // the name on its certificate; "" => no front
+  string addr = 2; // address clients dial when it differs from host
+  int32 port = 3;  // 0 => 443
+}
+message InboundFrontRequest {
+  uint32 id = 1;
+  Front front = 2;
+  string path = 3; // blank keeps the current path
 }
 message InboundInfo {
   uint32 id = 1;
@@ -490,6 +503,8 @@ message InboundInfo {
   string listen = 14;
   string email = 15;
   string xhttp_mode = 16;
+  Front front = 17;       // unset => clients connect to this server itself
+  string caddy_block = 18; // what the front's Caddyfile needs to pass requests on
 }
 message InboundReply { InboundInfo inbound = 1; }
 

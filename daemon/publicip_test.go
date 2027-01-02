@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,9 +18,10 @@ import (
 
 func usePublicIPServices(t *testing.T, urls ...string) {
 	t.Helper()
-	old := publicIPServices
-	publicIPServices = urls
-	t.Cleanup(func() { publicIPServices = old })
+	old, oldRoute, oldCard := publicIPServices, routeIP, cardIP
+	none := func() string { return "" }
+	publicIPServices, routeIP, cardIP = urls, none, none
+	t.Cleanup(func() { publicIPServices, routeIP, cardIP = old, oldRoute, oldCard })
 }
 
 func serverWithInbounds(t *testing.T, n int) *Server {
@@ -81,5 +84,40 @@ func TestPublicIPCachedOnceDetected(t *testing.T) {
 	}
 	if n := hits.Load(); n != 1 {
 		t.Errorf("%d lookups, want 1", n)
+	}
+}
+
+// A server without internet access still has its address in its links.
+func TestPublicIPWithoutInternet(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	for name, set := range map[string]func(){
+		"default route": func() { routeIP = func() string { return "203.0.113.9" } },
+		"other card":    func() { cardIP = func() string { return "203.0.113.9" } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			usePublicIPServices(t, down.URL)
+			set()
+			srv := serverWithInbounds(t, 1)
+			reply, err := srv.InboundList(context.Background(), &emxv1.Empty{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if link := reply.Inbounds[0].ShareLink; !strings.Contains(link, "@203.0.113.9:20000") {
+				t.Errorf("link = %s", link)
+			}
+		})
+	}
+}
+
+func TestPublicIPv4(t *testing.T) {
+	for ip, want := range map[string]string{
+		"37.1.2.3": "37.1.2.3", "::ffff:37.1.2.3": "37.1.2.3",
+		"10.0.0.5": "", "172.16.0.2": "", "192.168.1.2": "", "100.64.0.1": "", "127.0.0.1": "",
+		"169.254.1.1": "", "198.18.0.1": "", "0.0.0.0": "", "255.255.255.255": "", "2001:db8::1": "",
+	} {
+		if got := publicIPv4(net.ParseIP(ip)); got != want {
+			t.Errorf("publicIPv4(%s) = %q, want %q", ip, got, want)
+		}
 	}
 }

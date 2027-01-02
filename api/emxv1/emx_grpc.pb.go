@@ -52,6 +52,7 @@ const (
 	Daemon_InboundSetConfig_FullMethodName      = "/emx.v1.Daemon/InboundSetConfig"
 	Daemon_InboundSetEnabled_FullMethodName     = "/emx.v1.Daemon/InboundSetEnabled"
 	Daemon_InboundSetTarget_FullMethodName      = "/emx.v1.Daemon/InboundSetTarget"
+	Daemon_InboundSetFront_FullMethodName       = "/emx.v1.Daemon/InboundSetFront"
 	Daemon_TunnelTest_FullMethodName            = "/emx.v1.Daemon/TunnelTest"
 	Daemon_Interfaces_FullMethodName            = "/emx.v1.Daemon/Interfaces"
 	Daemon_VpnList_FullMethodName               = "/emx.v1.Daemon/VpnList"
@@ -127,6 +128,7 @@ type DaemonClient interface {
 	InboundSetConfig(ctx context.Context, in *SetConfigRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	InboundSetEnabled(ctx context.Context, in *SetEnabledRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	InboundSetTarget(ctx context.Context, in *InboundTargetRequest, opts ...grpc.CallOption) (*InboundReply, error)
+	InboundSetFront(ctx context.Context, in *InboundFrontRequest, opts ...grpc.CallOption) (*InboundReply, error)
 	TunnelTest(ctx context.Context, in *TunnelTestRequest, opts ...grpc.CallOption) (*TunnelTestReply, error)
 	Interfaces(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*InterfacesReply, error)
 	// VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
@@ -505,6 +507,16 @@ func (c *daemonClient) InboundSetTarget(ctx context.Context, in *InboundTargetRe
 	return out, nil
 }
 
+func (c *daemonClient) InboundSetFront(ctx context.Context, in *InboundFrontRequest, opts ...grpc.CallOption) (*InboundReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InboundReply)
+	err := c.cc.Invoke(ctx, Daemon_InboundSetFront_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *daemonClient) TunnelTest(ctx context.Context, in *TunnelTestRequest, opts ...grpc.CallOption) (*TunnelTestReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TunnelTestReply)
@@ -839,6 +851,7 @@ type DaemonServer interface {
 	InboundSetConfig(context.Context, *SetConfigRequest) (*InboundReply, error)
 	InboundSetEnabled(context.Context, *SetEnabledRequest) (*InboundReply, error)
 	InboundSetTarget(context.Context, *InboundTargetRequest) (*InboundReply, error)
+	InboundSetFront(context.Context, *InboundFrontRequest) (*InboundReply, error)
 	TunnelTest(context.Context, *TunnelTestRequest) (*TunnelTestReply, error)
 	Interfaces(context.Context, *Empty) (*InterfacesReply, error)
 	// VPN tunnels configured on this box (L2TP/IPsec, OpenVPN), for vpn: targets.
@@ -985,6 +998,9 @@ func (UnimplementedDaemonServer) InboundSetEnabled(context.Context, *SetEnabledR
 }
 func (UnimplementedDaemonServer) InboundSetTarget(context.Context, *InboundTargetRequest) (*InboundReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method InboundSetTarget not implemented")
+}
+func (UnimplementedDaemonServer) InboundSetFront(context.Context, *InboundFrontRequest) (*InboundReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method InboundSetFront not implemented")
 }
 func (UnimplementedDaemonServer) TunnelTest(context.Context, *TunnelTestRequest) (*TunnelTestReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method TunnelTest not implemented")
@@ -1688,6 +1704,24 @@ func _Daemon_InboundSetTarget_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Daemon_InboundSetFront_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InboundFrontRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).InboundSetFront(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_InboundSetFront_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).InboundSetFront(ctx, req.(*InboundFrontRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Daemon_TunnelTest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(TunnelTestRequest)
 	if err := dec(in); err != nil {
@@ -2348,6 +2382,10 @@ var Daemon_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InboundSetTarget",
 			Handler:    _Daemon_InboundSetTarget_Handler,
+		},
+		{
+			MethodName: "InboundSetFront",
+			Handler:    _Daemon_InboundSetFront_Handler,
 		},
 		{
 			MethodName: "TunnelTest",

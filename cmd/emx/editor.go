@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	emxv1 "github.com/ehsan200/em-xray/api/emxv1"
+	"github.com/spf13/cobra"
 )
 
 // editInEditor opens initial in the user's $EDITOR (falling back to a sensible
@@ -46,6 +50,35 @@ func editInEditor(initial, ext string) (edited string, changed bool, err error) 
 		return "", false, err
 	}
 	return string(out), string(out) != initial, nil
+}
+
+// editStored fetches a stored config, opens it in $EDITOR and saves the result.
+// Each daemon call gets its own deadline, so the editor can stay open for as
+// long as it takes. It reports whether anything was saved.
+func editStored(cmd *cobra.Command,
+	get func(context.Context, emxv1.DaemonClient) (*emxv1.ConfigReply, error),
+	set func(ctx context.Context, cl emxv1.DaemonClient, before, edited string) error,
+) (bool, error) {
+	var cur *emxv1.ConfigReply
+	err := withClient(cmd, func(ctx context.Context, cl emxv1.DaemonClient) (err error) {
+		cur, err = get(ctx, cl)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	edited, changed, err := editInEditor(cur.Json, ".json")
+	if err != nil {
+		return false, err
+	}
+	if !changed {
+		fmt.Fprintln(cmd.OutOrStdout(), "no changes")
+		return false, nil
+	}
+	err = withClient(cmd, func(ctx context.Context, cl emxv1.DaemonClient) error {
+		return set(ctx, cl, cur.Json, edited)
+	})
+	return err == nil, err
 }
 
 // defaultEditor picks an editor that exists on PATH, preferring nano for

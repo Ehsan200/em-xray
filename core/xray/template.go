@@ -65,6 +65,10 @@ var templates = map[string]Template{
 		Protocol: "vless", Network: "xhttp", Security: "tls", Listen: "0.0.0.0",
 		Path: "/",
 	},
+	TunnelProxy: {
+		Name: TunnelProxy, Description: "vless + XHTTP on 127.0.0.1, behind a Caddy or nginx of your own on this server",
+		Protocol: "vless", Network: "xhttp", Security: "none", Listen: "127.0.0.1",
+	},
 	"vless-caddy-xhttp": {
 		Name: "vless-caddy-xhttp", Description: "vless + XHTTP behind Caddy/Cloudflare on HTTPS",
 		Protocol: "vless", Network: "xhttp", Security: "none",
@@ -183,6 +187,11 @@ func NewInboundFromTemplate(name, templateName, target string) (*Inbound, error)
 		in.Path = path
 		in.XHTTPMode = "packet-up"
 		in.ClientEmail = sanitizeKey(n) + "@xhttp.local"
+	}
+	if templateName == TunnelProxy {
+		if in.Path, err = NewXHTTPPath(); err != nil {
+			return nil, err
+		}
 	}
 	if err := Materialize(in); err != nil {
 		return nil, err

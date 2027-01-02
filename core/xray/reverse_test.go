@@ -138,7 +138,7 @@ func TestTunnelCodeRoundTrip(t *testing.T) {
 		template, host string
 		port           int
 	}{{TunnelReality, "203.0.113.5", 443}, {TunnelCaddy, "x.example.com", 0}, {TunnelTLS, "203.0.113.5", 8443}} {
-		code, link, err := NewTunnelFromExternal("my tunnel", tc.template, tc.host, tc.port)
+		code, link, err := NewTunnelFromExternal(TunnelSpec{Name: "my tunnel", Template: tc.template, Host: tc.host, Port: tc.port})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,7 +157,7 @@ func TestTunnelCodeRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	if _, _, err := NewTunnelFromExternal("x", "vless-tls-ws", "h", 443); err == nil {
+	if _, _, err := NewTunnelFromExternal(TunnelSpec{Name: "x", Template: "vless-tls-ws", Host: "h", Port: 443}); err == nil {
 		t.Error("a template the wizard does not offer was accepted")
 	}
 }

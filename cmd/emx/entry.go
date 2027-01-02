@@ -109,26 +109,19 @@ func entryEditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return withClient(cmd, func(ctx context.Context, cl emxv1.DaemonClient) error {
-				cur, err := cl.EntryGetConfig(ctx, &emxv1.IdRequest{Id: id})
-				if err != nil {
-					return err
-				}
-				edited, changed, err := editInEditor(cur.Json, ".json")
-				if err != nil {
-					return err
-				}
-				if !changed {
-					fmt.Fprintln(cmd.OutOrStdout(), "no changes")
+			_, err = editStored(cmd,
+				func(ctx context.Context, cl emxv1.DaemonClient) (*emxv1.ConfigReply, error) {
+					return cl.EntryGetConfig(ctx, &emxv1.IdRequest{Id: id})
+				},
+				func(ctx context.Context, cl emxv1.DaemonClient, _, edited string) error {
+					reply, err := cl.EntrySetConfig(ctx, &emxv1.SetConfigRequest{Id: id, Json: edited})
+					if err != nil {
+						return err
+					}
+					fmt.Fprintf(cmd.OutOrStdout(), "updated %q (id %d)\n", reply.Entry.Name, reply.Entry.Id)
 					return nil
-				}
-				reply, err := cl.EntrySetConfig(ctx, &emxv1.SetConfigRequest{Id: id, Json: edited})
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "updated %q (id %d)\n", reply.Entry.Name, reply.Entry.Id)
-				return nil
-			})
+				})
+			return err
 		},
 	}
 }

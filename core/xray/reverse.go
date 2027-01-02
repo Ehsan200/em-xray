@@ -162,6 +162,10 @@ type TunnelCode struct {
 	Dest     string `json:"d,omitempty"`
 	Cert     string `json:"c,omitempty"`
 	Key      string `json:"y,omitempty"`
+
+	FrontHost string `json:"fh,omitempty"`
+	FrontAddr string `json:"fa,omitempty"`
+	FrontPort int    `json:"fp,omitempty"`
 }
 
 const tunnelCodePrefix = "emx-tunnel-"
@@ -172,19 +176,32 @@ const (
 	TunnelReality = "vless-reality-xhttp"
 	TunnelCaddy   = "vless-caddy-xhttp"
 	TunnelTLS     = "vless-tls-xhttp"
+	TunnelProxy   = "vless-proxy-xhttp"
 )
 
 func tunnelTemplate(name string) bool {
-	return name == TunnelReality || name == TunnelCaddy || name == TunnelTLS
+	return name == TunnelReality || name == TunnelCaddy || name == TunnelTLS || name == TunnelProxy
+}
+
+// TunnelSpec is how a tunnel set up on the external server reaches the internal
+// one. Host may stay empty, and Port too for TunnelProxy, when a front is given.
+type TunnelSpec struct {
+	Name, Template, Host string
+	Port                 int
+	Path                 string // "" = the template's, random behind a front
+
+	FrontHost, FrontAddr string
+	FrontPort            int
 }
 
 // NewTunnelFromExternal prepares a tunnel on the external server: the code to
 // paste on the internal server, and the link this server dials it with.
-func NewTunnelFromExternal(name, template, host string, port int) (code, link string, err error) {
+func NewTunnelFromExternal(spec TunnelSpec) (code, link string, err error) {
+	name, template, host, port := spec.Name, spec.Template, spec.Host, spec.Port
 	if !tunnelTemplate(template) {
 		return "", "", fmt.Errorf("template %q can't be set up from the external server", template)
 	}
-	if strings.TrimSpace(host) == "" {
+	if strings.TrimSpace(host) == "" && spec.FrontHost == "" {
 		return "", "", fmt.Errorf("the internal server's address is required")
 	}
 	in, err := NewInboundFromTemplate(name, template, TargetTunnel)
@@ -192,7 +209,14 @@ func NewTunnelFromExternal(name, template, host string, port int) (code, link st
 		return "", "", err
 	}
 	in.PublicHost = host
-	if !IsUnixInbound(*in) {
+	in.FrontHost, in.FrontAddr, in.FrontPort = spec.FrontHost, spec.FrontAddr, spec.FrontPort
+	if err := SetFrontPath(in, spec.Path); err != nil {
+		return "", "", err
+	}
+	if template == TunnelProxy && !in.HasFront() {
+		return "", "", fmt.Errorf("your proxy's domain is required")
+	}
+	if !IsUnixInbound(*in) && !(port == 0 && template == TunnelProxy) {
 		if port < 1 || port > 65535 {
 			return "", "", fmt.Errorf("bad port %d", port)
 		}
@@ -202,6 +226,7 @@ func NewTunnelFromExternal(name, template, host string, port int) (code, link st
 		Name: in.Name, Template: template, Host: host, Port: in.Port, UUID: in.UUID, Path: in.Path,
 		Private: in.RealityPrivateKey, Public: in.RealityPublicKey, ShortID: in.RealityShortID,
 		SNI: in.RealitySNI, Dest: in.RealityDest, Cert: in.TLSCert, Key: in.TLSKey,
+		FrontHost: in.FrontHost, FrontAddr: in.FrontAddr, FrontPort: in.FrontPort,
 	})
 	if err != nil {
 		return "", "", err
@@ -227,7 +252,8 @@ func InboundFromTunnelCode(code string) (*Inbound, error) {
 		return nil, fmt.Errorf("the setup code uses an unknown template %q: update emx on this server", c.Template)
 	}
 	if c.UUID == "" || (c.Template == TunnelReality && (c.Port == 0 || c.Private == "" || c.Public == "")) ||
-		(c.Template == TunnelTLS && (c.Port == 0 || c.Cert == "" || c.Key == "")) {
+		(c.Template == TunnelTLS && (c.Port == 0 || c.Cert == "" || c.Key == "")) ||
+		(c.Template == TunnelProxy && (c.FrontHost == "" || c.Path == "")) {
 		return nil, fmt.Errorf("the setup code is incomplete: copy it again")
 	}
 	in, err := NewInboundFromTemplate(c.Name, c.Template, TargetTunnel)
@@ -238,5 +264,9 @@ func InboundFromTunnelCode(code string) (*Inbound, error) {
 	in.RealityPrivateKey, in.RealityPublicKey, in.RealityShortID = c.Private, c.Public, c.ShortID
 	in.RealitySNI, in.RealityDest = c.SNI, c.Dest
 	in.TLSCert, in.TLSKey = c.Cert, c.Key
+	in.FrontHost, in.FrontAddr, in.FrontPort = c.FrontHost, c.FrontAddr, c.FrontPort
+	if err := CheckFront(in); err != nil {
+		return nil, err
+	}
 	return in, nil
 }

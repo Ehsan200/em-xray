@@ -9,7 +9,11 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 )
+
+// HostPlaceholder stands in a link for a server address nobody knows yet.
+const HostPlaceholder = "SERVER_IP"
 
 // ShareLinkForUser builds the share link for one additional user of an inbound,
 // substituting that user's credential and labelling it "<inbound>-<user>".
@@ -30,7 +34,11 @@ func ShareLink(in Inbound, host string) string {
 		host = in.PublicHost
 	}
 	if host == "" {
-		host = "SERVER_IP"
+		host = HostPlaceholder
+	}
+	front := in.HasFront()
+	if front {
+		in, host = behindFront(in)
 	}
 	port := strconv.Itoa(in.Port)
 	caddy := IsCaddyXHTTP(in)
@@ -59,7 +67,11 @@ func ShareLink(in Inbound, host string) string {
 			if in.TLSSNI != "" {
 				q.Set("sni", in.TLSSNI)
 			}
-			setSelfSignedPin(q, in)
+			if !front {
+				setSelfSignedPin(q, in)
+			} else if in.Network == "xhttp" {
+				q.Set("alpn", "h2")
+			}
 		}
 		if caddy {
 			q.Set("security", "tls")
@@ -68,7 +80,7 @@ func ShareLink(in Inbound, host string) string {
 			q.Set("host", host)
 		}
 		setTransportQuery(q, in)
-		return fmt.Sprintf("vless://%s@%s:%s?%s#%s", in.UUID, host, port, q.Encode(), url.QueryEscape(in.Name))
+		return fmt.Sprintf("vless://%s@%s?%s#%s", in.UUID, hostPortText(host, port), q.Encode(), url.QueryEscape(in.Name))
 
 	case "vmess":
 		tls := ""
@@ -89,7 +101,7 @@ func ShareLink(in Inbound, host string) string {
 			if pin := CertSHA256(in.TLSCert); pin != "" {
 				vm["pcs"] = pin
 			}
-			vm["allowInsecure"] = true
+			vm["allowInsecure"] = !front
 		}
 		raw, _ := json.Marshal(vm)
 		return "vmess://" + base64.StdEncoding.EncodeToString(raw)
@@ -102,11 +114,13 @@ func ShareLink(in Inbound, host string) string {
 			if in.TLSSNI != "" {
 				q.Set("sni", in.TLSSNI)
 			}
-			setSelfSignedPin(q, in)
+			if !front {
+				setSelfSignedPin(q, in)
+			}
 		}
 		q.Set("type", orDefault(in.Network, "tcp"))
 		setTransportQuery(q, in)
-		return fmt.Sprintf("trojan://%s@%s:%s?%s#%s", in.Password, host, port, q.Encode(), url.QueryEscape(in.Name))
+		return fmt.Sprintf("trojan://%s@%s?%s#%s", in.Password, hostPortText(host, port), q.Encode(), url.QueryEscape(in.Name))
 
 	case "hysteria":
 		// hysteria2:// URI (sing-box / v2rayN / official client). Auth is the
@@ -147,7 +161,7 @@ func TelegramSocksLink(in Inbound, host string) string {
 		host = in.PublicHost
 	}
 	if host == "" {
-		host = "SERVER_IP"
+		host = HostPlaceholder
 	}
 	q := url.Values{}
 	q.Set("server", host)
@@ -197,4 +211,12 @@ func CertSHA256(certPEM string) string {
 	}
 	sum := sha256.Sum256(block.Bytes)
 	return hex.EncodeToString(sum[:])
+}
+
+// hostPortText joins a link's address and port, bracketing IPv6.
+func hostPortText(host, port string) string {
+	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+		host = "[" + host + "]"
+	}
+	return host + ":" + port
 }

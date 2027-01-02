@@ -22,7 +22,7 @@ func inboundCmd() *cobra.Command {
 	}
 	c.AddCommand(inboundAddCmd(), inboundListCmd(), inboundRemoveCmd(),
 		inboundDuplicateCmd(), inboundEditCmd(), inboundQRCmd(), inboundUserCmd(),
-		inboundTargetCmd(), interfacesCmd(), inboundEnableCmd(true), inboundEnableCmd(false))
+		inboundTargetCmd(), inboundFrontCmd(), interfacesCmd(), inboundEnableCmd(true), inboundEnableCmd(false))
 	return c
 }
 
@@ -154,36 +154,30 @@ func inboundEditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return withClient(cmd, func(ctx context.Context, cl emxv1.DaemonClient) error {
-				cur, err := cl.InboundGetConfig(ctx, &emxv1.IdRequest{Id: id})
-				if err != nil {
-					return err
-				}
-				edited, changed, err := editInEditor(cur.Json, ".json")
-				if err != nil {
-					return err
-				}
-				if !changed {
-					fmt.Fprintln(cmd.OutOrStdout(), "no changes")
+			caddy := false
+			saved, err := editStored(cmd,
+				func(ctx context.Context, cl emxv1.DaemonClient) (*emxv1.ConfigReply, error) {
+					return cl.InboundGetConfig(ctx, &emxv1.IdRequest{Id: id})
+				},
+				func(ctx context.Context, cl emxv1.DaemonClient, before, edited string) error {
+					reply, err := cl.InboundSetConfig(ctx, &emxv1.SetConfigRequest{Id: id, Json: edited})
+					if err != nil {
+						return err
+					}
+					printInboundVerb(cmd.OutOrStdout(), "updated", reply.Inbound, true)
+					caddy = isCaddyInboundJSON(before) || isCaddyInboundInfo(reply.Inbound)
 					return nil
-				}
-				wasCaddy := isCaddyInboundJSON(cur.Json)
-				reply, err := cl.InboundSetConfig(ctx, &emxv1.SetConfigRequest{Id: id, Json: edited})
-				if err != nil {
-					return err
-				}
-				printInboundVerb(cmd.OutOrStdout(), "updated", reply.Inbound, true)
-				if wasCaddy || isCaddyInboundInfo(reply.Inbound) {
-					return maybeApplyCaddy(cmd)
-				}
-				return nil
-			})
+				})
+			if err != nil || !saved || !caddy {
+				return err
+			}
+			return maybeApplyCaddy(cmd)
 		},
 	}
 }
 
 func inboundAddCmd() *cobra.Command {
-	var template, target, host, domain, path, email, xhttpMode string
+	var template, target, host, domain, path, email, xhttpMode, front, frontAddr string
 	var port int
 	c := &cobra.Command{
 		Use:   "add [name]",
@@ -219,6 +213,11 @@ func inboundAddCmd() *cobra.Command {
 				host = domain
 			}
 
+			fr, err := parseFront(front, frontAddr)
+			if err != nil {
+				return err
+			}
+
 			ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
 			defer cancel()
 			client, conn, err := dialReady(ctx)
@@ -228,7 +227,7 @@ func inboundAddCmd() *cobra.Command {
 			defer conn.Close()
 			reply, err := client.InboundAdd(ctx, &emxv1.InboundAddRequest{
 				Name: name, Template: template, Target: target, PublicHost: host, Port: int32(port),
-				Path: path, Email: email, XhttpMode: xhttpMode,
+				Path: path, Email: email, XhttpMode: xhttpMode, Front: fr,
 			})
 			if err != nil {
 				return err
@@ -244,6 +243,8 @@ func inboundAddCmd() *cobra.Command {
 	c.Flags().StringVar(&target, "to", "", "egress target: master:NAME | xray:NAME | vpn:NAME (see `emx vpn ls`) | iface:NAME (a network interface, see `emx in interfaces`) | reverse:NAME | tunnel (see `emx reverse --help`) | direct")
 	c.Flags().StringVar(&host, "host", "", "public host/IP clients dial (for the share link)")
 	c.Flags().StringVar(&domain, "domain", "", "public domain for Caddy and the client link")
+	c.Flags().StringVar(&front, "front", "", "domain of your own HTTPS proxy in front of this inbound (see `emx in front --help`)")
+	c.Flags().StringVar(&frontAddr, "front-addr", "", "IP[:PORT] clients dial to reach that proxy (default: its domain, port 443)")
 	c.Flags().IntVar(&port, "port", 0, "listen port (0 = auto-assign)")
 	c.Flags().StringVar(&path, "path", "", "transport path (Caddy/XHTTP: blank generates a random path)")
 	c.Flags().StringVar(&email, "email", "", "primary client's xray stats email")
@@ -298,6 +299,9 @@ func inboundListCmd() *cobra.Command {
 				for _, in := range reply.Inbounds {
 					if in.ShareLink != "" {
 						fmt.Fprintf(out, "%s:\n  %s\n", in.Name, in.ShareLink)
+					}
+					if needsHost(in) {
+						fmt.Fprintf(out, "  (public IP not detected: run `emx in edit %d` and set \"PublicHost\")\n", in.Id)
 					}
 				}
 			}
@@ -366,11 +370,14 @@ func printInboundVerb(w interface{ Write([]byte) (int, error) }, verb string, in
 	fmt.Fprintf(w, "%s inbound %q (id %d): %s on %s → %s\n", verb, in.Name, in.Id, in.Protocol, endpoint, in.Target)
 	if withLink && in.ShareLink != "" {
 		fmt.Fprintf(w, "\nclient link:\n  %s\n", in.ShareLink)
+		if in.CaddyBlock != "" {
+			fmt.Fprintf(w, "\nin your Caddyfile, inside the site block that leads here:\n%s\n", indent(in.CaddyBlock))
+		}
 		if in.TgLink != "" {
 			fmt.Fprintf(w, "\nTelegram proxy link:\n  %s\n", in.TgLink)
 		}
-		if strings.Contains(in.ShareLink, "SERVER_IP") {
-			fmt.Fprintln(w, "\n(note: set --host <public-ip> to embed your real address in the link)")
+		if needsHost(in) {
+			fmt.Fprintf(w, "\n(this server's public IP could not be detected: run `emx in edit %d` and set \"PublicHost\")\n", in.Id)
 		}
 	}
 }

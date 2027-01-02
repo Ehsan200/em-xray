@@ -72,7 +72,13 @@ func (s *Server) checkNewTunnel(in xray.Inbound) error {
 	if _, err := s.store.GetInboundByName(in.Name); err == nil {
 		return fmt.Errorf("this server already has an inbound named %q", in.Name)
 	}
-	if in.Port == 0 {
+	return s.portFree(in)
+}
+
+// portFree refuses a chosen port that something on this server already has:
+// one inbound xray can't open takes the whole config down.
+func (s *Server) portFree(in xray.Inbound) error {
+	if in.Port == 0 || xray.IsUnixInbound(in) {
 		return nil
 	}
 	ins, err := s.store.ListInbounds()
@@ -81,12 +87,15 @@ func (s *Server) checkNewTunnel(in xray.Inbound) error {
 	}
 	for _, o := range ins {
 		if o.Port == in.Port {
-			return fmt.Errorf("port %d is already used by inbound %q on this server: set the tunnel up with another port", in.Port, o.Name)
+			return fmt.Errorf("port %d is already used by inbound %q on this server: choose another port", in.Port, o.Name)
 		}
+	}
+	if in.Protocol == "hysteria" {
+		return nil // UDP
 	}
 	ln, err := net.Listen("tcp", net.JoinHostPort(in.Listen, strconv.Itoa(in.Port)))
 	if err != nil {
-		return fmt.Errorf("port %d can't be used on this server (%w): set the tunnel up with another port", in.Port, err)
+		return fmt.Errorf("port %d can't be used on this server (%w): choose another port", in.Port, err)
 	}
 	return ln.Close()
 }

@@ -202,6 +202,13 @@ type Inbound struct {
 	// port is Port. Auto-detected/overridable; may be a placeholder.
 	PublicHost string
 
+	// A proxy of the user's own in front of the inbound (front.go). FrontHost is
+	// the name on its certificate, "" = none; FrontAddr the address clients dial
+	// when that differs (an IP, say); FrontPort its port, 0 = 443.
+	FrontHost string
+	FrontAddr string
+	FrontPort int
+
 	// Target egress: "master:NAME" | "xray:NAME" | "vpn:NAME" | "iface:NAME" |
 	// "reverse:NAME" | "direct", or "tunnel" (see reverse.go).
 	// iface leaves this box out of the named network interface (a second
